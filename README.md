@@ -1,0 +1,44 @@
+# QuotaBoard
+
+版本 1.0.0。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
+
+解压 [QuotaBoard-release-1.0.0_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) 后双击 `QuotaBoard.exe`。不需要安装 Python。
+
+## 各家怎么才能显示
+
+| 来源 | 看什么 | 要先准备 |
+|---|---|---|
+| Codex | 5 小时、7 天、credits | 本机已登录 Codex |
+| Grok | 本周已用 | 本机已登录 Grok |
+| Gemini | 5 小时、周额度 | 反重力（Antigravity）正在运行，否则不显示 |
+| DeepSeek | 账户余额 | 在设置里填写 API Key |
+| 火山引擎 | 5 小时 / 本周 / 本月、余额 | 在设置里填写只读 AccessKey |
+| 阿里百炼 | 本月套餐、免费额度 | 安装并登录百炼 CLI |
+
+百炼 CLI：`npm install -g bailian-cli`，然后在设置里登录，或在终端执行 `bl auth login`。没安装或没登录时，卡片会直接说明。
+
+## 密钥
+
+设置里保存的 DeepSeek 和火山密钥，用 Windows DPAPI 加密存在 exe 旁边的 `data/secrets.bin`，只有当前 Windows 用户能解开。换电脑、换 Windows 账号都解不开。界面只显示掩码。
+
+Codex、Grok、百炼的登录态留在各自的 CLI 里，本程序不复制。
+
+## 使用
+
+- 托盘菜单：打开看板、立即刷新、开机自启、退出。开机自启只驻托盘，不弹出窗口。
+- 剩余 25% 及以下是黄色，更高是绿色。
+- 设置里可以打开右侧桌面挂件。
+- 默认每 5 分钟刷新一次。首次运行会自己建空的 `data/`。
+
+## 从源码运行
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+重新打包：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。
+
+## 许可
+
+[MIT License](LICENSE)
