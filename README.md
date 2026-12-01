@@ -43,3 +43,51 @@ python main.py
 ## 许可
 
 [MIT License](LICENSE)
+
+---
+
+# English
+
+Version 1.0.0. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
+
+Unzip [QuotaBoard-release-1.0.0_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) and run `QuotaBoard.exe`. Python is not required.
+
+## What each provider needs
+
+| Source | What you see | Before it shows |
+|---|---|---|
+| Codex | 5-hour, 7-day, credits | Codex is signed in on this PC |
+| Grok | Usage this week | Grok is signed in on this PC |
+| Gemini | 5-hour and weekly quota | Antigravity must be running, or nothing is shown |
+| DeepSeek | Account balance | Enter an API key in Settings |
+| Volcengine | 5-hour / week / month, balance | Enter a read-only AccessKey in Settings |
+| Alibaba Bailian | This month's plan and free quota | Install the Bailian CLI and sign in |
+
+Bailian CLI: `npm install -g bailian-cli`, then sign in from Settings or run `bl auth login`. If it is missing or signed out, the card says so.
+
+## Keys
+
+DeepSeek and Volcengine keys are saved with Windows DPAPI in `data/secrets.bin` next to the exe. Only the current Windows user can decrypt them. Another PC or another Windows account cannot. The window shows a mask, not the key.
+
+Codex, Grok, and Bailian keep their own sign-in. This app does not copy those credentials.
+
+## Use
+
+- Tray menu: open the board, refresh, start with Windows, quit. Startup stays in the tray and does not open the window.
+- Remaining quota at 25% or below is yellow. Above that it is green.
+- The desktop widget sticks to the right edge of the screen and can only be dragged up or down. Turn it on in Settings.
+- Cards on the board can be dragged to reorder. The drag is a bit sluggish, and the order applies when you release. The desktop wheels follow that same top-to-bottom order.
+- Refresh is every 5 minutes. The first run creates an empty `data/` folder.
+
+## Run from source
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+Rebuild with `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`.
+
+## License
+
+[MIT License](LICENSE)
