@@ -1,6 +1,8 @@
 data/
 build/
 dist/
+pack/
+QuotaBoard-release-*.zip
 __pycache__/
 *.pyc
 *.log

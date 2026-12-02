@@ -154,28 +154,43 @@ def autostart_path() -> pathlib.Path:
     return pathlib.Path(appdata) / "Microsoft/Windows/Start Menu/Programs/Startup/QuotaBoard.vbs"
 
 
+def autostart_command() -> str:
+    """开机时交给 WScript.Shell.Run 的命令行。路径加引号，避免被空格拆开。"""
+    # --background：开机只驻托盘和桌面挂件，不弹出看板窗口
+    if getattr(sys, "frozen", False):
+        return f'"{sys.executable}" --background'
+    pyw = sys.executable.replace("python.exe", "pythonw.exe")
+    script = ROOT.parent / "main.py"
+    return f'"{pyw}" "{script}" --background'
+
+
+def autostart_vbs() -> str:
+    """启动文件夹里的脚本。命令行必须放进成对的 VBScript 字符串。
+
+    少了最外层结束引号时，窗口样式会被吞进字符串，整份脚本是语法错误，
+    登录时 Windows Script Host 不会启动程序。
+    """
+    literal = '"' + autostart_command().replace('"', '""') + '"'
+    return (
+        'Set s = CreateObject("WScript.Shell")\r\n'
+        f's.Run {literal}, 0, False\r\n')
+
+
 def set_autostart(on: bool) -> None:
     p = autostart_path()
     if not on:
         p.unlink(missing_ok=True)
         return
-    # --background：开机只驻托盘和桌面挂件，不弹出看板窗口
-    if getattr(sys, "frozen", False):
-        target = f'"""{sys.executable}"" --background'
-    else:
-        pyw = sys.executable.replace("python.exe", "pythonw.exe")
-        script = ROOT.parent / "main.py"
-        target = f'"""{pyw}"" ""{script}"" --background'
-    text = (
-        'Set s = CreateObject("WScript.Shell")\r\n'
-        f's.Run {target}, 0, False\r\n')
+    text = autostart_vbs()
     try:
-        if p.is_file() and p.read_text(encoding="utf-8") == text:
+        # newline=""：按文件原文比较。默认 read_text 会把 \r\n 折成 \n，永远对不上。
+        if p.is_file() and p.read_text(encoding="utf-8", newline="") == text:
             return
     except Exception:
         pass
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
+    # newline=""：Windows 上不要把脚本里已经写好的 \r\n 再翻译成 \r\r\n。
+    p.write_text(text, encoding="utf-8", newline="")
 
 
 def run_tray(url: str, stop_all) -> None:
