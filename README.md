@@ -1,6 +1,6 @@
 # QuotaBoard
 
-版本 1.0.0。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
+版本 1.0.1。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
 
 解压 [QuotaBoard-release-1.0.0_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) 后双击 `QuotaBoard.exe`。不需要安装 Python。
 
@@ -48,7 +48,7 @@ python main.py
 
 # English
 
-Version 1.0.0. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
+Version 1.0.1. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
 
 Unzip [QuotaBoard-release-1.0.0_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) and run `QuotaBoard.exe`. Python is not required.
 
