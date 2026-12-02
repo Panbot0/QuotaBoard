@@ -1,4 +1,4 @@
-# 打出与 v1.0.0 相同布局的便携包：QuotaBoard/ 下是源码加 QuotaBoard.exe。
+# 便携 zip 只含 QuotaBoard.exe、README.md、CHANGELOG.md、LICENSE。
 # 1.0.0 的 exe 链接的是 python311.dll，这里固定 Python 3.11。
 name: Windows portable
 

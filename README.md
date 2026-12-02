@@ -38,7 +38,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-重新打包（Python 3.11，与 1.0.0 的 exe 一致）：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。再执行 `python scripts/pack_portable.py`，得到 `QuotaBoard-release-1.0.1_windows_x64.zip`（目录 `QuotaBoard/` 里是源码和 `QuotaBoard.exe`）。
+重新打包（Python 3.11，与 1.0.0 的 exe 一致）：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。再执行 `python scripts/pack_portable.py`，得到 `QuotaBoard-release-1.0.1_windows_x64.zip`。zip 里只有 `QuotaBoard.exe`、`README.md`、`CHANGELOG.md`、`LICENSE`，没有源码。
 
 ## 许可
 
@@ -86,7 +86,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Rebuild with Python 3.11, the same runtime as the 1.0.0 exe: `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`. Then run `python scripts/pack_portable.py` to make `QuotaBoard-release-1.0.1_windows_x64.zip` (`QuotaBoard/` contains the source and `QuotaBoard.exe`).
+Rebuild with Python 3.11, the same runtime as the 1.0.0 exe: `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`. Then run `python scripts/pack_portable.py` to make `QuotaBoard-release-1.0.1_windows_x64.zip`. The zip contains only `QuotaBoard.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
 
 ## License
 
