@@ -173,6 +173,18 @@ def bailian_status():
     return _bailian_status()
 
 
+@app.get("/api/grok/status")
+def grok_status():
+    from .providers import grok
+    return grok.status()
+
+
+@app.post("/api/grok/login")
+def grok_login():
+    from .providers import grok
+    return grok.login()
+
+
 @app.post("/api/bailian/login")
 def bailian_login():
     from .providers import aliyun as ay

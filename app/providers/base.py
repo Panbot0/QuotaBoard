@@ -18,6 +18,7 @@ class ProviderResult:
     metrics: list[dict] = field(default_factory=list)   # {label, value}
     note: str = ""
     error: str = ""
+    action: str = ""
     fetched_at: float = 0.0
 
     def as_dict(self) -> dict:
@@ -33,6 +34,7 @@ class ProviderResult:
             "metrics": self.metrics,
             "note": self.note,
             "error": self.error,
+            "action": self.action,
             "fetched_at": self.fetched_at or time.time(),
         }
 

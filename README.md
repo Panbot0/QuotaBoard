@@ -1,15 +1,15 @@
 # QuotaBoard
 
-版本 1.0.1。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
+版本 1.0.2。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
 
-解压 [QuotaBoard-release-1.0.1_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) 后双击 `QuotaBoard.exe`。不需要安装 Python。
+解压 [QuotaBoard-release-1.0.2_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) 后双击 `QuotaBoard.exe`。不需要安装 Python。
 
 ## 各家怎么才能显示
 
 | 来源 | 看什么 | 要先准备 |
 |---|---|---|
 | Codex | 5 小时、7 天、credits | 本机已登录 Codex |
-| Grok | 本周已用 | 本机已登录 Grok |
+| Grok | 本周已用 | 本机已登录 Grok。令牌过期会自动续期，续不上时在卡片上重新登录 |
 | Gemini | 5 小时、周额度 | 反重力（Antigravity）正在运行，否则不显示 |
 | DeepSeek | 账户余额 | 在设置里填写 API Key |
 | 火山引擎 | 5 小时 / 本周 / 本月、余额 | 在设置里填写只读 AccessKey |
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-重新打包（Python 3.11，与 1.0.0 的 exe 一致）：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。再执行 `python scripts/pack_portable.py`，得到 `QuotaBoard-release-1.0.1_windows_x64.zip`。zip 里只有 `QuotaBoard.exe`、`README.md`、`CHANGELOG.md`、`LICENSE`，没有源码。
+重新打包（Python 3.11，与 1.0.0 的 exe 一致）：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。再执行 `python scripts/pack_portable.py`，得到 `QuotaBoard-release-1.0.2_windows_x64.zip`。zip 里只有 `QuotaBoard.exe`、`README.md`、`CHANGELOG.md`、`LICENSE`，没有源码。
 
 ## 许可
 
@@ -48,16 +48,16 @@ python main.py
 
 # English
 
-Version 1.0.1. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
+Version 1.0.2. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
 
-Unzip [QuotaBoard-release-1.0.1_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) and run `QuotaBoard.exe`. Python is not required.
+Unzip [QuotaBoard-release-1.0.2_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) and run `QuotaBoard.exe`. Python is not required.
 
 ## What each provider needs
 
 | Source | What you see | Before it shows |
 |---|---|---|
 | Codex | 5-hour, 7-day, credits | Codex is signed in on this PC |
-| Grok | Usage this week | Grok is signed in on this PC |
+| Grok | Usage this week | Grok is signed in on this PC. An expired token renews on its own; if that fails, sign in again from the card |
 | Gemini | 5-hour and weekly quota | Antigravity must be running, or nothing is shown |
 | DeepSeek | Account balance | Enter an API key in Settings |
 | Volcengine | 5-hour / week / month, balance | Enter a read-only AccessKey in Settings |
@@ -86,7 +86,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Rebuild with Python 3.11, the same runtime as the 1.0.0 exe: `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`. Then run `python scripts/pack_portable.py` to make `QuotaBoard-release-1.0.1_windows_x64.zip`. The zip contains only `QuotaBoard.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+Rebuild with Python 3.11, the same runtime as the 1.0.0 exe: `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`. Then run `python scripts/pack_portable.py` to make `QuotaBoard-release-1.0.2_windows_x64.zip`. The zip contains only `QuotaBoard.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
 
 ## License
 

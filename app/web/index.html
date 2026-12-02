@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>额度看板 1.0.1</title>
+<title>额度看板 1.0.2</title>
 <style>
   :root{
     --bg:#0c0d10; --panel:#15171c; --panel2:#1b1e24; --line:#262a32;
@@ -85,7 +85,7 @@
 </head>
 <body>
 <header>
-  <h1>额度看板 <span class="ver">1.0.1</span></h1>
+  <h1>额度看板 <span class="ver">1.0.2</span></h1>
   <span class="meta" id="tick">—</span>
   <div class="spacer"></div>
   <button id="refresh">刷新</button>
@@ -142,7 +142,8 @@ function card(id, r, enabled, inflight) {
   if (!r) {
     body = `<div class="msg note">正在取数据…</div>`;
   } else if (!r.configured) {
-    body = `<div class="msg cfg">${esc(r.note || "未配置")}　<button data-set="${id}" style="padding:2px 8px">去设置</button></div>`;
+    const login = r.action === "grok-login" ? `<button data-groklogin="1" style="padding:2px 8px">登录</button> ` : "";
+    body = `<div class="msg cfg">${esc(r.note || "未配置")}　${login}<button data-set="${id}" style="padding:2px 8px">去设置</button></div>`;
   } else {
     if (r.windows && r.windows.length) {
       body += r.windows.map(w => {
@@ -167,7 +168,10 @@ function card(id, r, enabled, inflight) {
       body += `<div class="rows">` + r.metrics.map(m =>
         `<div><span>${esc(m.label)}</span><span>${esc(m.value)}</span></div>`).join("") + `</div>`;
     }
-    if (r.error) body += `<div class="msg err">${esc(r.error)}</div>`;
+    if (r.error) {
+      const login = r.action === "grok-login" ? `　<button data-groklogin="1" style="padding:2px 8px">重新登录</button>` : "";
+      body += `<div class="msg err">${esc(r.error)}${login}</div>`;
+    }
     else if (r.note) body += `<div class="msg note">${esc(r.note)}</div>`;
   }
 
@@ -269,9 +273,47 @@ function toast(t) {
   clearTimeout(window._tt); window._tt = setTimeout(() => el.classList.remove("show"), 1800);
 }
 
+async function startGrokLogin(btn) {
+  if (btn) btn.disabled = true;
+  let before = "";
+  try {
+    before = (await (await fetch("/api/grok/status")).json()).revision || "";
+  } catch (_) {}
+  let info = {};
+  try {
+    info = await (await fetch("/api/grok/login", { method: "POST" })).json();
+  } catch (_) {
+    toast("没能启动登录");
+    if (btn) btn.disabled = false;
+    return;
+  }
+  toast(info.message || (info.started ? "已打开登录" : "没能启动登录"));
+  if (!info.started) {
+    if (btn) btn.disabled = false;
+    return;
+  }
+  const iv = setInterval(async () => {
+    try {
+      const st = await (await fetch("/api/grok/status")).json();
+      if (st.fresh && st.revision && st.revision !== before) {
+        clearInterval(iv);
+        toast("Grok 已登录，正在取额度");
+        await fetch("/api/refresh", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: "grok" }) });
+        setTimeout(pull, 600);
+      }
+    } catch (_) {}
+  }, 2000);
+  setTimeout(() => clearInterval(iv), 600000);
+}
+
 document.addEventListener("click", async e => {
   const t = e.target.closest("button");
   if (!t) return;
+  if (t.dataset.groklogin) {
+    await startGrokLogin(t);
+    return;
+  }
   if (t.dataset.ref) {
     t.disabled = true;
     await fetch("/api/refresh", { method: "POST", headers: { "content-type": "application/json" },
@@ -293,7 +335,7 @@ $("#sheet").onclick = e => { if (e.target.id === "sheet") $("#sheet").classList.
 
 const FIELDS = {
   codex: { label: "Codex", hint: "读取本机 ~/.codex/auth.json，无需配置" },
-  grok: { label: "Grok", hint: "读取本机 ~/.grok/auth.json，无需配置" },
+  grok: { label: "Grok", hint: "读取本机 ~/.grok/auth.json。令牌过期会自动续期；续不上时点下面的重新登录（会打开终端和浏览器）" },
   gemini: { label: "Gemini", hint: "直接读本机 Antigravity 的额度，需要 Antigravity 在运行" },
   deepseek: { label: "DeepSeek", hint: "API Key 用 DPAPI 加密存在本机 data/secrets.bin，界面只显示掩码", fields: [["deepseek_api_key", "API Key"]] },
   volc: { label: "火山引擎", hint: "建议用只读账单权限的子账号", fields: [["volc_ak", "AccessKey ID"], ["volc_sk", "SecretAccessKey"]] },
@@ -319,6 +361,9 @@ async function openSheet(focus) {
         <input type="password" data-key="${k}" autocomplete="off" spellcheck="false"
           placeholder="${lab} · ${s.secrets[k] ? `已保存 ${s.secrets[k]}，留空不改` : "未设置"}">`).join("");
       html += `<div class="row"><button data-save="${id}">保存</button></div>`;
+    }
+    if (id === "grok") {
+      html += `<div class="row"><button data-groklogin="1">重新登录</button></div>`;
     }
     if (id === "gemini") {
       html += `<div class="row"><button data-gopen="1">打开 Antigravity</button></div>`;
