@@ -13,6 +13,7 @@ import webbrowser
 import uvicorn
 
 from . import config
+from .autostart import autostart_path, set_autostart
 from .version import VERSION
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -147,35 +148,6 @@ def icon_file() -> pathlib.Path:
     ICON_PATH.parent.mkdir(parents=True, exist_ok=True)
     write_ico(ICON_PATH)
     return ICON_PATH
-
-
-def autostart_path() -> pathlib.Path:
-    appdata = os.environ.get("APPDATA") or str(pathlib.Path.home() / "AppData/Roaming")
-    return pathlib.Path(appdata) / "Microsoft/Windows/Start Menu/Programs/Startup/QuotaBoard.vbs"
-
-
-def set_autostart(on: bool) -> None:
-    p = autostart_path()
-    if not on:
-        p.unlink(missing_ok=True)
-        return
-    # --background：开机只驻托盘和桌面挂件，不弹出看板窗口
-    if getattr(sys, "frozen", False):
-        target = f'"""{sys.executable}"" --background'
-    else:
-        pyw = sys.executable.replace("python.exe", "pythonw.exe")
-        script = ROOT.parent / "main.py"
-        target = f'"""{pyw}"" ""{script}"" --background'
-    text = (
-        'Set s = CreateObject("WScript.Shell")\r\n'
-        f's.Run {target}, 0, False\r\n')
-    try:
-        if p.is_file() and p.read_text(encoding="utf-8") == text:
-            return
-    except Exception:
-        pass
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(text, encoding="utf-8")
 
 
 def run_tray(url: str, stop_all) -> None:

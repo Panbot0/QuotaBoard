@@ -1,0 +1,56 @@
+# 在 Windows 上用与 1.0.0 相同的 QuotaBoard.spec 打出 exe，再打成发布 zip。
+# 推送 v* 标签时，用仓库里的 packaging/release-notes.md 发布 GitHub Release。
+name: Windows package
+
+on:
+  push:
+    branches:
+      - "cursor/**"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller pywin32
+
+      - name: Test autostart script generation
+        run: python -m unittest tests.test_autostart_vbs -v
+
+      - name: Build QuotaBoard.exe
+        run: python -m PyInstaller QuotaBoard.spec
+
+      - name: Package zip
+        run: |
+          python scripts/make_windows_zip.py
+          $exe = Get-Item dist\QuotaBoard.exe
+          if ($exe.Length -lt 10MB) { throw "QuotaBoard.exe is unexpectedly small ($($exe.Length) bytes)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-distribution
+          path: dist/QuotaBoard-release-*_windows_x64.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem dist\QuotaBoard-release-*_windows_x64.zip | Select-Object -First 1
+          gh release create $env:GITHUB_REF_NAME $zip.FullName --title $zip.BaseName --notes-file packaging/release-notes.md

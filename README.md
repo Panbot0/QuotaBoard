@@ -1,8 +1,8 @@
 # QuotaBoard
 
-版本 1.0.0。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
+版本 1.0.1。Windows 本地额度看板，一个窗口看完六家的订阅余量和余额。托盘常驻，关掉窗口缩到托盘。
 
-解压 [QuotaBoard-release-1.0.0_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) 后双击 `QuotaBoard.exe`。不需要安装 Python。
+解压 [QuotaBoard-release-1.0.1_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/download/v1.0.1/QuotaBoard-release-1.0.1_windows_x64.zip) 后双击 `QuotaBoard.exe`。不需要安装 Python。
 
 ## 各家怎么才能显示
 
@@ -38,7 +38,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-重新打包：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。
+重新打包：`python -m PyInstaller QuotaBoard.spec`，产物在 `dist/QuotaBoard.exe`。再执行 `python scripts/make_windows_zip.py` 得到和发布包相同布局的 zip。
 
 ## 许可
 
@@ -48,9 +48,9 @@ python main.py
 
 # English
 
-Version 1.0.0. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
+Version 1.0.1. A local Windows quota board: one window for six subscriptions and balances. It stays in the tray; closing the window hides it there.
 
-Unzip [QuotaBoard-release-1.0.0_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/latest) and run `QuotaBoard.exe`. Python is not required.
+Unzip [QuotaBoard-release-1.0.1_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/download/v1.0.1/QuotaBoard-release-1.0.1_windows_x64.zip) and run `QuotaBoard.exe`. Python is not required.
 
 ## What each provider needs
 
@@ -86,7 +86,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Rebuild with `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`.
+Rebuild with `python -m PyInstaller QuotaBoard.spec`. The exe is `dist/QuotaBoard.exe`. `python scripts/make_windows_zip.py` builds the release zip.
 
 ## License
 
