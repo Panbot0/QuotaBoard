@@ -189,6 +189,49 @@ class GrokSessionTest(unittest.TestCase):
         self.assertNotIn("refresh-old", str(caught.exception))
         self.assertNotIn("access-old", str(caught.exception))
 
+    def _hold_lock(self, lock_path: Path, seconds: float, auth_path: Path | None = None,
+                   payload: str | None = None) -> subprocess.Popen:
+        """子进程用和正式代码相同的锁（Unix flock / Windows LockFileEx）。"""
+        script = r"""
+import sys, time
+sys.path.insert(0, sys.argv[1])
+from app.providers.grok_session import _lock_exclusive, _unlock
+lock_path, seconds = sys.argv[2], float(sys.argv[3])
+fh = open(lock_path, "a+b")
+deadline = time.time() + 5
+while True:
+    try:
+        _lock_exclusive(fh)
+        break
+    except BlockingIOError:
+        if time.time() > deadline:
+            raise SystemExit(2)
+        time.sleep(0.02)
+if len(sys.argv) > 5:
+    open(sys.argv[4], "w", encoding="utf-8").write(sys.argv[5])
+time.sleep(seconds)
+_unlock(fh)
+fh.close()
+"""
+        args = [sys.executable, "-c", script, str(Path(__file__).resolve().parents[1]),
+                str(lock_path), str(seconds)]
+        if auth_path is not None:
+            args.extend([str(auth_path), payload or ""])
+        return subprocess.Popen(args)
+
+    def _lock_held(self, lock_path: Path) -> bool:
+        if not lock_path.exists():
+            return False
+        fh = open(lock_path, "a+b")
+        try:
+            grok_session._lock_exclusive(fh)
+        except BlockingIOError:
+            fh.close()
+            return True
+        grok_session._unlock(fh)
+        fh.close()
+        return False
+
     def test_sibling_lock_adopts_rotated_session_without_a_second_refresh(self):
         self.write_auth(self.oidc())
         lock_path = self.home / "auth.json.lock"
@@ -196,35 +239,11 @@ class GrokSessionTest(unittest.TestCase):
         scope = f"{self.issuer}::client-from-file"
         sibling = self.oidc(key="access-sibling", refresh_token="refresh-sibling",
                             expires_at=_rfc(7200))
-        script = r"""
-import fcntl, json, sys, time
-lock_path, auth_path, payload = sys.argv[1:]
-fh = open(lock_path, "a+b")
-fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-open(auth_path, "w", encoding="utf-8").write(payload)
-time.sleep(0.6)
-fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-fh.close()
-"""
-        proc = subprocess.Popen(
-            [sys.executable, "-c", script, str(lock_path), str(auth_path), json.dumps(sibling)],
-        )
+        proc = self._hold_lock(lock_path, 0.8, auth_path, json.dumps(sibling))
         deadline = time.time() + 5
-        held = False
-        while time.time() < deadline:
-            if lock_path.exists():
-                import fcntl
-                probe = open(lock_path, "a+b")
-                try:
-                    fcntl.flock(probe.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    fcntl.flock(probe.fileno(), fcntl.LOCK_UN)
-                except BlockingIOError:
-                    held = True
-                    probe.close()
-                    break
-                probe.close()
+        while time.time() < deadline and not self._lock_held(lock_path):
             time.sleep(0.02)
-        self.assertTrue(held, "sibling never took the lock")
+        self.assertTrue(self._lock_held(lock_path), "sibling never took the lock")
         token = grok_session.ensure_access_token(lock_timeout=5)
         proc.wait(timeout=5)
         self.assertEqual(token, "access-sibling")
@@ -234,20 +253,11 @@ fh.close()
     def test_lock_timeout_does_not_spend_the_refresh_token(self):
         self.write_auth(self.oidc())
         lock_path = self.home / "auth.json.lock"
-        script = r"""
-import fcntl, sys, time
-fh = open(sys.argv[1], "a+b")
-fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-time.sleep(3)
-fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-fh.close()
-"""
-        proc = subprocess.Popen([sys.executable, "-c", script, str(lock_path)])
+        proc = self._hold_lock(lock_path, 3)
         deadline = time.time() + 5
-        while time.time() < deadline:
-            if lock_path.exists():
-                break
+        while time.time() < deadline and not self._lock_held(lock_path):
             time.sleep(0.02)
+        self.assertTrue(self._lock_held(lock_path), "sibling never took the lock")
         with self.assertRaises(grok_session.RenewError) as caught:
             grok_session.ensure_access_token(lock_timeout=0.4)
         proc.wait(timeout=5)
