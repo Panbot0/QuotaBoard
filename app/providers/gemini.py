@@ -1,149 +1,133 @@
-"""Gemini 额度：读本机 Antigravity 的 language_server（Google 已把 Gemini 订阅迁到 Antigravity）。
-
-Antigravity 启动后会在 ~/.gemini/antigravity/daemon/hub_<port>.json 写端口和 csrf token，
-配额走 exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary。
-"""
+"""用 Antigravity CLI 的一次性命令查询 Gemini 订阅额度。"""
 from __future__ import annotations
 
 import datetime as dt
-import glob
 import json
 import os
 import pathlib
 import subprocess
 import time
 
-import requests
-import urllib3
-
-urllib3.disable_warnings()
-
 from .base import ProviderResult, metric, need_config, win
 
 ID = "gemini"
 NAME = "Gemini"
-DAEMON = pathlib.Path.home() / ".gemini/antigravity/daemon"
-APP = pathlib.Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/antigravity/Antigravity.exe"
-SVC = "exa.language_server_pb.LanguageServerService"
+CACHE_SECONDS = 60
+_WINDOWS = {"5h": "5 小时", "weekly": "本周"}
 
 
-def _alive(pid: int) -> bool:
-    try:
-        import ctypes
-        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
-        if h:
-            ctypes.windll.kernel32.CloseHandle(h)
-            return True
-    except Exception:
-        pass
-    return False
+def _find_cli() -> pathlib.Path | None:
+    name = "agy.exe" if os.name == "nt" else "agy"
+    directories = [pathlib.Path(entry.strip('"')) for entry in os.get_exec_path()]
+    if local_appdata := os.environ.get("LOCALAPPDATA"):
+        directories.append(pathlib.Path(local_appdata) / "agy/bin")
+    directories.append(pathlib.Path.home() / ".local/bin")
 
-
-def hub() -> dict | None:
-    """最新一个还活着的 Antigravity 本地服务。"""
-    try:
-        files = sorted(DAEMON.glob("hub_*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
-    except Exception:
-        return None
-    for f in files[:8]:
-        try:
-            d = json.loads(f.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        if d.get("httpsPort") and d.get("csrfToken") and _alive(d.get("pid", 0)):
-            return d
+    for directory in directories:
+        if directory.is_absolute() and (directory / name).is_file():
+            return directory / name
     return None
 
 
-def _post(d: dict, method: str, body: dict | None = None) -> dict:
-    h = {"X-Codeium-Csrf-Token": d["csrfToken"], "Connect-Protocol-Version": "1",
-         "Content-Type": "application/json"}
-    r = requests.post(f"https://127.0.0.1:{d['httpsPort']}/{SVC}/{method}",
-                      json=body or {}, headers=h, timeout=12, verify=False)
-    if r.status_code != 200:
-        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
-    return r.json()
+def _query(cli: pathlib.Path) -> subprocess.CompletedProcess:
+    env = {
+        key: value for key, value in os.environ.items()
+        if not key.upper().startswith(
+            ("AGY_", "ANTIGRAVITY_", "GEMINI_", "GOOGLE_", "GCLOUD_", "CLOUDSDK_", "SSH_")
+        )
+    }
+    # 后台刷新不打开浏览器。登录由用户在终端中的官方 CLI 完成。
+    env.update(AGY_CLI_DISABLE_AUTO_UPDATE="true", SSH_CONNECTION="127.0.0.1 0 127.0.0.1 0")
+    return subprocess.run(
+        [str(cli), "--log-file", os.devnull, "usage", "--json"],
+        cwd=pathlib.Path.home(), env=env, stdin=subprocess.DEVNULL, capture_output=True,
+        text=True, encoding="utf-8", errors="replace", timeout=25,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
 
 
-def _epoch(iso: str | None) -> float | None:
-    if not iso:
+def _reset_at(value: str | None) -> float | None:
+    if not isinstance(value, str):
         return None
     try:
-        return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
-    except Exception:
+        reset = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
         return None
+    # 1970 年是 CLI 给出的占位值。
+    return reset.timestamp() if reset.year >= 2000 and reset.tzinfo else None
 
 
-def launch_app() -> bool:
-    if hub():
-        return True
-    if not APP.exists():
-        return False
-    try:
-        subprocess.Popen([str(APP)], close_fds=True,
-                         creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
-        return True
-    except Exception:
-        return False
+def _buckets(output: str) -> dict[str, dict]:
+    payload = json.loads(output)
+    command = payload["command"]
+    if (payload["status"] != "SUCCESS" or command["name"] != "usage"
+            or payload.get("num_turns") or payload.get("conversation_id")):
+        raise ValueError("unexpected usage response")
+    families: dict[str, dict] = {}
+    for group in command["data"]["groups"]:
+        for bucket in group.get("buckets", []):
+            window = bucket.get("window")
+            identity = bucket.get("id")
+            remaining = bucket.get("remaining_fraction")
+            if (window not in _WINDOWS or not isinstance(identity, str)
+                    or not identity.endswith(f"-{window}") or bucket.get("disabled")
+                    or type(remaining) not in (int, float) or not 0 <= remaining <= 1):
+                continue
+            family = identity.removesuffix(f"-{window}")
+            limits = families.setdefault(family, {})
+            if window not in limits or remaining < limits[window]["remaining_fraction"]:
+                limits[window] = bucket
+    return families
 
 
 def fetch(cfg: dict) -> ProviderResult:
-    d = hub()
-    if not d:
-        r = need_config(ID, NAME, "Antigravity 没在运行；打开后会自动读取 Gemini 额度")
-        if not APP.exists():
-            r.note = "本机没找到 Antigravity，安装后才有 Gemini 额度可读"
-        return r
+    cli = _find_cli()
+    if cli is None:
+        return need_config(ID, NAME, "请安装并登录 Antigravity CLI 1.5.22 或更新版本")
 
-    r = ProviderResult(id=ID, name=NAME, configured=True)
+    result = ProviderResult(id=ID, name=NAME, plan="Antigravity")
     try:
-        q = _post(d, "RetrieveUserQuotaSummary").get("response") or {}
-        groups = q.get("groups") or []
-        if not groups:
-            r.error = "Antigravity 没返回配额分组"
-            r.fetched_at = time.time()
-            return r
+        completed = _query(cli)
+    except subprocess.TimeoutExpired:
+        result.error = "Antigravity CLI 查询超时"
+        return result
+    except OSError:
+        result.error = "无法启动 Antigravity CLI"
+        return result
 
-        gem = next((g for g in groups if "Gemini" in (g.get("displayName") or "")), groups[0])
-        other = next((g for g in groups if g is not gem), None)
+    if completed.returncode:
+        details = (completed.stdout + "\n" + completed.stderr).casefold()
+        if "authentication required" in details or "not logged in" in details:
+            return need_config(ID, NAME, "请先在终端运行 agy，并用 Google 账号登录")
+        if "unknown command" in details:
+            return need_config(ID, NAME, "请将 Antigravity CLI 更新到 1.5.22 或更新版本")
+        result.error = f"Antigravity CLI 查询失败（退出码 {completed.returncode}）"
+        return result
 
-        buckets = gem.get("buckets") or []
-        weekly = next((b for b in buckets if b.get("window") == "weekly"), None)
-        five = next((b for b in buckets if b.get("window") == "5h"), None)
-        for b in (five, weekly):
-            if not b:
-                continue
-            frac = b.get("remainingFraction")
-            if frac is None:
-                continue
-            label = "5 小时" if b.get("window") == "5h" else "本周"
-            r.windows.append(win(label, (1 - float(frac)) * 100,
-                                 _epoch(b.get("resetTime")),
-                                 f"剩余 {float(frac) * 100:.0f}%"))
+    try:
+        families = _buckets(completed.stdout)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        result.error = "Antigravity CLI 没有返回有效的额度数据"
+        return result
 
-        if other:
-            ob = {b.get("window"): b for b in (other.get("buckets") or [])}
-            parts = []
-            for key, name in (("5h", "5h"), ("weekly", "本周")):
-                b = ob.get(key)
-                if b and b.get("remainingFraction") is not None:
-                    parts.append(f"{name} {float(b['remainingFraction']) * 100:.0f}%")
-            if parts:
-                r.metrics.append(metric("Claude / GPT 模型", " · ".join(parts)))
+    for family, limits in sorted(families.items()):
+        if family != "gemini" and not family.startswith("gemini-"):
+            continue
+        prefix = "" if family == "gemini" else family.replace("-", " ").title() + " "
+        for window, label in _WINDOWS.items():
+            if bucket := limits.get(window):
+                remaining = bucket["remaining_fraction"] * 100
+                result.windows.append(win(prefix + label, 100 - remaining,
+                                          _reset_at(bucket.get("reset_time")), f"剩余 {remaining:.0f}%"))
 
-        try:
-            st = _post(d, "GetUserStatus").get("userStatus") or {}
-            info = (st.get("planStatus") or {}).get("planInfo") or {}
-            r.plan = info.get("planName") or ""
-            r.account = st.get("email") or ""
-        except Exception:
-            pass
-        if not r.plan:
-            r.plan = "Antigravity"
-        r.ok = bool(r.windows)
-        if not r.ok:
-            r.error = "Antigravity 返回里没有额度桶"
-    except Exception as e:
-        r.error = f"{type(e).__name__}: {str(e)[:160]}"
-    r.fetched_at = time.time()
-    return r
+    third_party = families.get("3p", {})
+    parts = [f"{label} {third_party[window]['remaining_fraction'] * 100:.0f}%"
+             for window, label in (("5h", "5h"), ("weekly", "本周")) if window in third_party]
+    if parts:
+        result.metrics.append(metric("Claude / GPT 模型", " · ".join(parts)))
+
+    result.ok = bool(result.windows)
+    if not result.ok:
+        result.error = "Antigravity CLI 没有返回 Gemini 额度"
+    result.fetched_at = time.time()
+    return result

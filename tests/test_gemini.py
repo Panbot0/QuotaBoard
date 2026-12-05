@@ -1,0 +1,104 @@
+import datetime as dt
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from app import scheduler as scheduler_module
+from app.providers import gemini
+
+
+def usage_output(*groups, **extra):
+    return json.dumps({
+        "status": "SUCCESS", "conversation_id": "", "num_turns": 0,
+        "command": {"name": "usage", "data": {"groups": groups}},
+    } | extra)
+
+
+class GeminiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        install = root / "agy/bin"
+        install.mkdir(parents=True)
+        self.cli = install / ("agy.exe" if os.name == "nt" else "agy")
+        self.cli.touch()
+        self.enterContext(patch.dict(os.environ, {"LOCALAPPDATA": self.temp.name}))
+        self.enterContext(patch("os.get_exec_path", return_value=[]))
+
+    def mock_cli(self, stdout="", stderr="", returncode=0):
+        return self.enterContext(patch.object(
+            gemini.subprocess, "run",
+            return_value=subprocess.CompletedProcess([], returncode, stdout, stderr),
+        ))
+
+    def test_official_cli_refresh_preserves_window_labels(self):
+        run = self.mock_cli(usage_output(
+            {"buckets": [{"id": "3p-5h", "window": "5h", "remaining_fraction": 0.75}]},
+            {"buckets": [
+                {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 1,
+                 "reset_time": "1970-01-01T00:00:00Z"},
+                {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0,
+                 "reset_time": "2030-01-01T00:00:00Z"},
+                {"id": "gemini-disabled", "window": "5h", "disabled": True},
+            ]},
+        ))
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-placeholder"}):
+            result = gemini.fetch({})
+        self.assertTrue(result.ok)
+        self.assertEqual([(w["label"], w["used"], w["reset_at"]) for w in result.windows], [
+            ("5 小时", 100, dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc).timestamp()),
+            ("本周", 0, None),
+        ])
+        self.assertEqual(result.metrics, [{"label": "Claude / GPT 模型", "value": "5h 75%"}])
+        args = run.call_args.args[0]
+        self.assertEqual(Path(args[0]), self.cli)
+        self.assertEqual(args[-2:], ["usage", "--json"])
+        self.assertEqual(run.call_args.kwargs["timeout"], 25)
+        self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        self.assertNotIn("GEMINI_API_KEY", run.call_args.kwargs["env"])
+
+    def test_signed_out_uses_local_instructions_without_echoing_cli_output(self):
+        self.mock_cli(stderr="Authentication required: https://example.invalid/private", returncode=1)
+        result = gemini.fetch({})
+        self.assertFalse(result.configured)
+        self.assertIn("登录", result.note)
+        self.assertNotIn("https", result.note)
+
+    def test_cli_missing_has_installation_instructions(self):
+        self.cli.unlink()
+        result = gemini.fetch({})
+        self.assertFalse(result.configured)
+        self.assertIn("1.5.22", result.note)
+
+    def test_invalid_or_unrelated_quota_does_not_show_gemini_as_full(self):
+        self.mock_cli(usage_output({"buckets": [
+            {"id": "3p-5h", "window": "5h", "remaining_fraction": 0.3},
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": float("nan")},
+        ]}))
+        result = gemini.fetch({})
+        self.assertFalse(result.ok)
+        self.assertFalse(result.windows)
+        self.assertTrue(result.error)
+
+    def test_model_prompt_is_not_accepted_as_quota(self):
+        self.mock_cli(usage_output({"buckets": [
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 1},
+        ]}, num_turns=1))
+        self.assertFalse(gemini.fetch({}).ok)
+
+    def test_recent_success_does_not_run_a_second_cli_process(self):
+        scheduler = scheduler_module.Scheduler()
+        self.addCleanup(scheduler.stop)
+        scheduler.results["gemini"] = {"ok": True, "fetched_at": scheduler_module.time.time()}
+        with patch.object(scheduler_module.config, "load", return_value={"enabled": {}}), \
+                patch.object(scheduler._pool, "submit") as submit:
+            self.assertEqual(scheduler.refresh("gemini"), [])
+            submit.assert_not_called()
+            scheduler.results["gemini"]["fetched_at"] -= 61
+            self.assertEqual(scheduler.refresh("gemini"), ["gemini"])
+            submit.assert_called_once()

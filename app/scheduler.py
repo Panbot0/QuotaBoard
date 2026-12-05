@@ -6,7 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import config, store
-from .providers import BY_ID, FAST, PROVIDERS, fetch_one
+from .providers import BY_ID, PROVIDERS, fetch_one, gemini
 
 
 class Scheduler:
@@ -41,9 +41,13 @@ class Scheduler:
         for t in targets:
             if not cfg["enabled"].get(t, True):
                 continue
-            if t in self.inflight:
-                continue
             with self.lock:
+                if t in self.inflight:
+                    continue
+                if t == gemini.ID:
+                    last = self.results.get(t)
+                    if last and last["ok"] and time.time() - last["fetched_at"] < gemini.CACHE_SECONDS:
+                        continue
                 self.inflight.add(t)
                 if force:
                     self.due[t] = time.time()

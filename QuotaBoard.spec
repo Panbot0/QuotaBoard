@@ -1,7 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('app/web', 'app/web'), ('app/assets', 'app/assets')]
+datas = [
+    ('app/web/index.html', 'app/web'),
+    ('app/assets/quota.ico', 'app/assets'),
+    ('app/assets/grok.png', 'app/assets'),
+]
 binaries = []
 hiddenimports = ['pystray._win32', 'PIL._tkinter_finder', 'tkinter']
 tmp_ret = collect_all('webview')

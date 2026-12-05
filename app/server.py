@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
-from . import config, oauth_google, store
+from . import config, store
 from .providers import PROVIDERS
 from .scheduler import scheduler
 
@@ -121,7 +121,6 @@ def settings():
         "refresh": cfg["refresh"],
         "widget": cfg.get("widget", {}),
         "storage": config.storage_hint(),
-        "gemini": (bool(oauth_google.load_token()), oauth_google.status()),
         "bailian": _bailian_status(),
     }
 
@@ -173,6 +172,18 @@ def bailian_status():
     return _bailian_status()
 
 
+@app.get("/api/grok/status")
+def grok_status():
+    from .providers import grok
+    return grok.status()
+
+
+@app.post("/api/grok/login")
+def grok_login():
+    from .providers import grok
+    return grok.login()
+
+
 @app.post("/api/bailian/login")
 def bailian_login():
     from .providers import aliyun as ay
@@ -183,28 +194,6 @@ def bailian_login():
 def bailian_refresh():
     scheduler.refresh("aliyun")
     return {"queued": True}
-
-
-@app.post("/api/gemini/launch")
-def gemini_launch():
-    from .providers import gemini as g
-    ok = g.launch_app()
-    if ok:
-        scheduler.refresh("gemini")
-    return {"ok": ok}
-
-
-@app.post("/api/gemini/login")
-def gemini_login():
-    return oauth_google.start_login()
-
-
-@app.get("/api/gemini/login/status")
-def gemini_login_status():
-    st = oauth_google.status()
-    if st.get("status") == "ok":
-        scheduler.refresh("gemini")
-    return st
 
 
 @app.post("/api/quit")
