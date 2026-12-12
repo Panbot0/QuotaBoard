@@ -2,6 +2,18 @@
 
 **v1.2.3 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
+下载并解压 [GitHub Releases 上的 Windows x64 便携包](https://github.com/Panbot0/QuotaBoard/releases/latest)，双击 `QuotaBoard.exe`。运行便携版无需安装 Python。
+
+## 界面预览
+
+![QuotaBoard 主面板，六家提供商的额度、重置时间和余额分两行排列](docs/images/dashboard.png)
+
+在「设置 → 启动与桌面 → 轮盘与浮窗」中切换主题。下图从左到右为**经典、云瓷、夜航仪表**，均展示悬停在火山引擎轮盘时的效果。
+
+![三种桌面轮盘和浮窗对比，经典使用纯色双环，云瓷使用浅色圆盘，夜航仪表使用分段刻度](docs/images/widgets.png)
+
+图中的账号、额度与余额均为示例数据。
+
 ## v1.2.3 更新内容
 
 - 在「设置 → 启动与桌面 → 轮盘与浮窗」中切换经典、云瓷和夜航仪表。悬停时图标放大，相邻图标让位，浮窗随光标切换。DeepSeek 按量付费直接显示余额。
@@ -9,8 +21,6 @@
 - 火山方舟的 Agent Plan 和 Coding Plan 分卡显示。百炼支持控制台登录和套餐额度查询，改进 Grok 登录取消后的重试流程。
 - 优化主面板启动和首次淡入，改进任务栏最小化与恢复，以及不同缩放和刷新率下的动画。
 - 本机 API 增加会话校验，自动更新会验证下载包的 SHA-256，启动失败时可回退。
-
-下载并解压 [GitHub Releases 上的 Windows x64 便携包](https://github.com/Panbot0/QuotaBoard/releases/latest)，双击 `QuotaBoard.exe`。运行便携版无需安装 Python。
 
 ## 需要安装哪些 CLI
 
@@ -78,6 +88,8 @@ python source/scripts/pack_portable.py
 # English
 
 **v1.2.3 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+
+[Preview the dashboard and all three widget themes](#界面预览) with sample accounts and quotas.
 
 ## What's new in v1.2.3
 
