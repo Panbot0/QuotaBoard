@@ -84,7 +84,8 @@ class SecurityBoundaryTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt" and shutil.which("powershell.exe"), "Windows PowerShell required")
     def test_startup_failure_restores_original_executable(self):
         with tempfile.TemporaryDirectory() as sandbox:
-            root = Path(sandbox)
+            # Match the updater's resolved executable path even with an 8.3 TEMP alias.
+            root = Path(sandbox).resolve()
             stage = root / ".quotaboard-update-test"
             stage.mkdir()
             target = root / "test.exe"
@@ -97,7 +98,7 @@ class SecurityBoundaryTests(unittest.TestCase):
             subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                             "Bypass", "-File", str(script), "-OldPid", "2147483647",
                             "-NewExe", str(new), "-TargetExe", str(target), "-StageDir", str(stage),
-                            "-ErrorPath", str(error)], capture_output=True, check=True, timeout=25)
+                            "-ErrorPath", str(error)], check=True, timeout=25)
             self.assertEqual(target.read_bytes(), b"old executable fixture")
             self.assertTrue(error.read_text(encoding="utf-8-sig").strip())
             self.assertFalse((stage / "ready").exists())
