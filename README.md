@@ -1,8 +1,10 @@
 # QuotaBoard
 
-**v1.2.4 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
+**v1.2.5 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
-下载并解压 [GitHub Releases 上的 Windows x64 便携包](https://github.com/Panbot0/QuotaBoard/releases/latest)，双击 `QuotaBoard.exe`。运行便携版无需安装 Python。
+[**直接下载 QuotaBoard.exe（Windows x64）**](https://github.com/Panbot0/QuotaBoard/releases/latest/download/QuotaBoard.exe) · [全部发行记录](https://github.com/Panbot0/QuotaBoard/releases)
+
+将 EXE 放在单独的可写文件夹中，双击即可运行。手动升级请从托盘退出旧版，替换原 EXE，保留旁边的 `data/`。
 
 ## 界面预览
 
@@ -14,6 +16,12 @@
 
 图中的账号、额度与余额均为示例数据。
 
+## v1.2.5 更新内容
+
+- Windows x64 用户可直接下载并运行 [QuotaBoard.exe](https://github.com/Panbot0/QuotaBoard/releases/download/v1.2.5/QuotaBoard.exe)，无需解压或安装 Python。
+- 内置更新优先识别 QuotaBoard.exe，兼容带版本号的 EXE 和旧格式 ZIP。安装前校验文件大小、SHA-256 和 Ed25519 签名，EXE 签名同时绑定版本号。
+- 此次保留 ZIP 供 v1.2.4 等旧客户端自动升级。手动安装只需 EXE，无需下载 .sig 文件。
+
 ## v1.2.4 安全更新
 
 - 收紧 Windows 程序文件、数据目录、账号目录和更新临时目录的访问权限，减少传给外部 CLI 的环境变量。
@@ -21,9 +29,9 @@
 - 密钥库无法解密时停止写入，保存时保留加密备份。旧版 Gemini 令牌文件和非空旧日志会在本地加密归档。通知不再显示账号名。
 - Grok 登录与续期限制为受信任的 HTTPS 地址。自本版起，后续自动更新除大小和 SHA-256 外，还必须通过 Ed25519 签名校验。
 
-请使用同一 Windows 用户升级，先退出旧版并妥善备份 data 文件夹，再解压新版。首次运行会迁移本地数据，旧版无法直接读取加密后的内容。请勿让新旧版共用同一份数据。DPAPI 无法防止以当前用户权限运行的恶意软件。
+请使用同一 Windows 用户升级，先退出旧版并妥善备份 data 文件夹，再替换程序。首次运行会迁移本地数据，旧版无法直接读取加密后的内容。请勿让新旧版共用同一份数据。DPAPI 无法防止以当前用户权限运行的恶意软件。
 
-下载时选择 ZIP 即可。同名 `.zip.sig` 是独立的发行包签名，不是 Windows Authenticode 证书。v1.2.3 升级到此版本时仍使用原有的 SHA-256 校验。
+旧版 ZIP 对应的 `.zip.sig` 是独立的发行包签名，不是 Windows Authenticode 证书。v1.2.3 升级到此版本时仍使用原有的 SHA-256 校验。
 
 ## v1.2.3 更新内容
 
@@ -60,7 +68,7 @@ Agent Plan 显示 5 小时、周和月窗口的 AFP 额度。Coding Plan 显示 
 
 ## 本地数据
 
-便携包包含程序和说明文件。首次启动时在本机创建 `data/`。DeepSeek 和火山引擎密钥通过 Windows DPAPI 加密，保存在 `data/secrets.bin`，只有当前 Windows 用户能解密。新建 CLI 账号的会话由各 CLI 保存在独立的本机账号目录。旧版配置和卡片顺序会自动迁移。发行包不包含账号、密钥、登录凭据、配置、历史记录或日志。
+首次启动时在本机创建 `data/`。DeepSeek 和火山引擎密钥通过 Windows DPAPI 加密，保存在 `data/secrets.bin`，只有当前 Windows 用户能解密。新建 CLI 账号的会话由各 CLI 保存在独立的本机账号目录。旧版配置和卡片顺序会自动迁移。发行包不包含账号、密钥、登录凭据、配置、历史记录或日志。
 
 ## 使用
 
@@ -98,9 +106,13 @@ python source/scripts/pack_portable.py
 
 # English
 
-**v1.2.4 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+**v1.2.5 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
 
 [Preview the dashboard and all three widget themes](#界面预览) with sample accounts and quotas.
+
+## Direct downloads in v1.2.5
+
+[Download QuotaBoard.exe for Windows x64](https://github.com/Panbot0/QuotaBoard/releases/latest/download/QuotaBoard.exe). Run it in a writable folder. To upgrade manually, quit the app from the tray and replace the executable, keeping the data folder. Updates now prefer the signed EXE. A compatibility ZIP is still available for older clients.
 
 ## Security changes in v1.2.4
 
@@ -115,7 +127,6 @@ Exit the old app and back up the data folder securely before upgrading under the
 - View separate Volcengine plans, sign in to the Bailian console and retry cancelled Grok sign-ins.
 - Faster dashboard startup, smoother window transitions and better display scaling. Local API calls require a session and updates verify the ZIP checksum before installation.
 
-Download and extract [the Windows x64 portable ZIP from GitHub Releases](https://github.com/Panbot0/QuotaBoard/releases/latest), then run `QuotaBoard.exe`. The portable build runs without Python.
 
 ## Which CLIs to install
 
@@ -134,7 +145,7 @@ Gemini runs `agy usage --json` on refresh. The process exits after the query, an
 
 ## Local data
 
-The portable build contains the app and documentation. It creates `data/` locally on first launch. Windows DPAPI encrypts DeepSeek and Volcengine keys in `data/secrets.bin` for the current Windows user. Each new CLI account uses a separate local profile. Existing configuration and card order migrate automatically. The release contains no accounts, keys, sign-in credentials, settings, history, or logs.
+The app creates `data/` locally on first launch. Windows DPAPI encrypts DeepSeek and Volcengine keys in `data/secrets.bin` for the current Windows user. Each new CLI account uses a separate local profile. Existing configuration and card order migrate automatically. The release contains no accounts, keys, sign-in credentials, settings, history, or logs.
 
 ## Use
 

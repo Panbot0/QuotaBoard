@@ -30,6 +30,10 @@ ON_BEFORE_UPDATE_EXIT = [None]
 RELEASE_KEY = bytes.fromhex("fece5343ea87c9335c1e46c42addf5e1d7bd855f0c81b53e0a41873a266c4a7b")
 
 
+def signature_name(name, version):
+    return f"v{version}/{name}" if name.lower().endswith(".exe") else name
+
+
 def signed_message(name, digest):
     return f"QuotaBoard-v1\n{name}\n{digest}".encode("ascii")
 
@@ -49,13 +53,14 @@ def _verified_asset(tag: str, assets: list[dict]) -> dict | None:
     if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
         return None
     version = tag.removeprefix("v")
-    name = f"QuotaBoard-release-{version}_windows_x64.zip"
-    url = f"{REPO_URL}/releases/download/{tag}/{name}"
-    for asset in assets:
-        if (asset.get("name") == name and asset.get("browser_download_url") == url
-                and re.fullmatch(r"sha256:[0-9a-f]{64}", str(asset.get("digest")))
-                and type(asset.get("size")) is int and 0 < asset["size"] <= MAX_ASSET_BYTES):
-            return asset
+    base = f"QuotaBoard-release-{version}_windows_x64"
+    for name in ("QuotaBoard.exe", base + ".exe", base + ".zip"):
+        url = f"{REPO_URL}/releases/download/{tag}/{name}"
+        for asset in assets:
+            if (asset.get("name") == name and asset.get("browser_download_url") == url
+                    and re.fullmatch(r"sha256:[0-9a-f]{64}", str(asset.get("digest")))
+                    and type(asset.get("size")) is int and 0 < asset["size"] <= MAX_ASSET_BYTES):
+                return asset
     return None
 
 
@@ -95,12 +100,15 @@ def is_newer(latest: str | None, current: str = VERSION) -> bool:
 
 def _extract_executable(downloaded: pathlib.Path, stage_dir: pathlib.Path) -> pathlib.Path:
     out_exe = stage_dir / "QuotaBoard.new.exe"
-    with zipfile.ZipFile(downloaded, "r") as zf:
-        matches = [info for info in zf.infolist() if info.filename == "QuotaBoard.exe"]
-        if len(matches) != 1 or not 0 < matches[0].file_size <= MAX_ASSET_BYTES:
-            raise RuntimeError("更新包必须包含唯一的 QuotaBoard.exe")
-        with zf.open(matches[0]) as src, out_exe.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
+    if downloaded.suffix.lower() == ".exe":
+        downloaded.replace(out_exe)
+    else:
+        with zipfile.ZipFile(downloaded, "r") as zf:
+            matches = [info for info in zf.infolist() if info.filename == "QuotaBoard.exe"]
+            if len(matches) != 1 or not 0 < matches[0].file_size <= MAX_ASSET_BYTES:
+                raise RuntimeError("更新包必须包含唯一的 QuotaBoard.exe")
+            with zf.open(matches[0]) as src, out_exe.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
 
     size = out_exe.stat().st_size if out_exe.is_file() else 0
     with out_exe.open("rb") as executable:
@@ -390,7 +398,8 @@ class Updater:
 
             with _asset_response(url + ".sig") as response:
                 signature = response.raw.read(65)
-                verify_signature(asset_name, digest, signature)
+                version = url.rsplit("/", 2)[-2].removeprefix("v")
+                verify_signature(signature_name(asset_name, version), digest, signature)
             new_exe = _extract_executable(download_path, stage_dir)
             pid = os.getpid()
 

@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.2.5
+
+- Windows x64 用户可直接下载并运行 [QuotaBoard.exe](https://github.com/Panbot0/QuotaBoard/releases/download/v1.2.5/QuotaBoard.exe)，无需解压或安装 Python。
+- 内置更新优先识别 QuotaBoard.exe，兼容带版本号的 EXE 和旧格式 ZIP。安装前校验文件大小、SHA-256 和 Ed25519 签名，EXE 签名同时绑定版本号。
+- 此次保留 ZIP 供 v1.2.4 等旧客户端自动升级。手动安装只需 EXE，无需下载 .sig 文件。
+
 ## 1.2.4
 
 - 收紧 Windows 程序文件、数据目录、账号目录和更新临时目录的访问权限，减少传给外部 CLI 的环境变量。

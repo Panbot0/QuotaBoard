@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>额度看板 1.2.4</title>
+<title>额度看板 1.2.5</title>
 <script>
 const QB_SESSION = (() => {
   const token = new URLSearchParams(location.hash.slice(1)).get("session");
@@ -984,7 +984,7 @@ window.__prefetchedState = fetch("/api/state", {
         <button type="button" class="ver" id="ver-btn" title="点击检查更新" aria-label="检查更新">
           <span class="ver-dot" aria-hidden="true"></span>
           <span class="ver-spin" aria-hidden="true"></span>
-          <span id="ver-label">v1.2.4</span>
+          <span id="ver-label">v1.2.5</span>
         </button>
         <button type="button" class="ver-gh" id="github-btn" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1207,7 +1207,7 @@ const I18N = {
     updAvailTitle: (cur, lat) => `发现新版本 v${lat}`, updAvailSub: (cur, size) => `当前版本 v${cur}${size ? " · 安装包 " + size : ""}`,
     updNoNotes: "本次更新包含体验优化与问题修复。",
     updInstallBtn: "下载并安装", updRecheckBtn: "重新检查",
-    updDownloading: "正在下载更新包…", updExtracting: "正在校验并解压安装文件…",
+    updDownloading: "正在下载更新包…", updExtracting: "正在验证更新文件…",
     updInstalling: "下载完成，正在自动关闭并重启安装新版本…",
     updDevHint: "当前为源码运行模式，自动覆盖仅在打包版 exe 中可用，请前往 GitHub 下载。",
     updUnverified: "此版本没有可验证的 Windows 安装包，暂无法自动安装。",
@@ -1281,7 +1281,7 @@ const I18N = {
     updAvailTitle: (cur, lat) => `Update Available: v${lat}`, updAvailSub: (cur, size) => `Current v${cur}${size ? " · " + size : ""}`,
     updNoNotes: "Includes improvements and bug fixes.",
     updInstallBtn: "Download & Install", updRecheckBtn: "Check Again",
-    updDownloading: "Downloading update package…", updExtracting: "Verifying & extracting installer…",
+    updDownloading: "Downloading update package…", updExtracting: "Verifying update…",
     updInstalling: "Restarting to install the new version…",
     updDevHint: "Auto-replace install is available in the packaged executable. Download from GitHub Releases.",
     updUnverified: "This release has no verifiable Windows package for automatic installation.",
@@ -1381,7 +1381,7 @@ function trDynamic(val) {
 function applyStaticI18n() {
   const t = T();
   document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
-  document.title = `${t.appName} 1.2.4`;
+  document.title = `${t.appName} 1.2.5`;
   const bt = $("#brand-title"); if (bt) bt.textContent = t.appName;
   const wc = $(".win-controls"); if (wc) wc.setAttribute("aria-label", t.winControls);
   const wmin = $("#win-min"); if (wmin) { wmin.title = t.winMin; wmin.setAttribute("aria-label", t.winMin); }
@@ -1459,9 +1459,9 @@ function syncVersionBadge(info = UPDATE_INFO) {
     btn.title = t.updChecking;
   } else if (avail) {
     lbl.textContent = t.verUpdateLabel(info.latest);
-    btn.title = t.updAvailTitle(info.current || "1.2.4", info.latest);
+    btn.title = t.updAvailTitle(info.current || "1.2.5", info.latest);
   } else {
-    lbl.textContent = "v1.2.4";
+    lbl.textContent = "v1.2.5";
     btn.title = t.verCheckTitle;
   }
 }
@@ -1470,7 +1470,7 @@ function renderUpdateModal(info) {
   const t = T();
   const box = $("#update-content");
   if (!box) return;
-  const cur = info?.current || "1.2.4";
+  const cur = info?.current || "1.2.5";
   const stage = info?.stage || "idle";
 
   if (stage === "checking" || info?.checking) {
@@ -1577,13 +1577,13 @@ async function checkForUpdates() {
     startUpdatePolling();
     return;
   }
-  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.4" }), checking: true, stage: "checking", error: "" };
+  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.5" }), checking: true, stage: "checking", error: "" };
   syncVersionBadge(UPDATE_INFO);
   renderUpdateModal(UPDATE_INFO);
   try {
     UPDATE_INFO = await api("update/check", "POST");
   } catch (err) {
-    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.4" }), checking: false, stage: "error", error: err.message };
+    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.5" }), checking: false, stage: "error", error: err.message };
   }
   syncVersionBadge(UPDATE_INFO);
   if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
@@ -1934,7 +1934,7 @@ async function pull() {
         rendered = "";
       }
       if (state.update) {
-        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.4" }), ...state.update };
+        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.5" }), ...state.update };
         syncVersionBadge(UPDATE_INFO);
       }
       STATE = state;

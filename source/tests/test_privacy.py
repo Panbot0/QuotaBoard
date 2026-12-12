@@ -11,6 +11,28 @@ from app.providers import grok_session
 
 
 class PrivacyTests(unittest.TestCase):
+    def test_direct_update(self):
+        tag = "v9.8.7"
+        base = "QuotaBoard-release-9.8.7_windows_x64"
+        def asset(name):
+            return dict(name=name, size=1100000, digest="sha256:" + "a"*64,
+                        browser_download_url=f"{updater.REPO_URL}/releases/download/{tag}/{name}")
+        direct = asset("QuotaBoard.exe")
+        legacy = asset(base + ".zip")
+        versioned = asset(base + ".exe")
+        self.assertEqual(updater._verified_asset(tag, [legacy, versioned, direct]), direct)
+        self.assertEqual(updater._verified_asset(tag, [legacy, versioned]), versioned)
+        self.assertEqual(updater._verified_asset(tag, [legacy]), legacy)
+        self.assertIsNone(updater._verified_asset(tag, [asset("other.exe")]))
+        self.assertNotEqual(updater.signature_name("QuotaBoard.exe", "9.8.7"),
+                            updater.signature_name("QuotaBoard.exe", "9.8.6"))
+        p = self.root / "QuotaBoard.exe"
+        p.write_bytes(b"MZ" + bytes(1100000))
+        self.assertEqual(updater._extract_executable(p, self.root).stat().st_size, 1100002)
+        p.write_bytes(b"not an executable")
+        with self.assertRaises(RuntimeError):
+            updater._extract_executable(p, self.root)
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.object(config, "DATA", self.root))

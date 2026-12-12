@@ -33,5 +33,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: QuotaBoard-windows-x64
-          path: QuotaBoard-release-*_windows_x64.zip
+          path: |
+            dist/QuotaBoard.exe
+            QuotaBoard-release-*_windows_x64.zip
           if-no-files-found: error
