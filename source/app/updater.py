@@ -18,6 +18,7 @@ from contextlib import contextmanager
 import requests
 
 from . import config
+from .privacy import cli_env, restrict
 from .version import VERSION
 
 REPO = "Panbot0/QuotaBoard"
@@ -26,6 +27,21 @@ API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 WEB_LATEST = f"https://github.com/{REPO}/releases/latest"
 
 ON_BEFORE_UPDATE_EXIT = [None]
+RELEASE_KEY = bytes.fromhex("fece5343ea87c9335c1e46c42addf5e1d7bd855f0c81b53e0a41873a266c4a7b")
+
+
+def signed_message(name, digest):
+    return f"QuotaBoard-v1\n{name}\n{digest}".encode("ascii")
+
+
+def verify_signature(name, digest, signature):
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    try:
+        Ed25519PublicKey.from_public_bytes(RELEASE_KEY).verify(signature, signed_message(name, digest))
+    except Exception as exc:
+        raise RuntimeError("发行签名验证失败，已停止更新") from exc
+
+
 MAX_ASSET_BYTES = 256 * 1024 * 1024
 
 
@@ -346,6 +362,7 @@ class Updater:
         try:
             target_exe = pathlib.Path(sys.executable).resolve()
             stage_dir = pathlib.Path(tempfile.mkdtemp(prefix=".quotaboard-update-", dir=target_exe.parent))
+            restrict(stage_dir)
             download_path = stage_dir / asset_name
             checksum = hashlib.sha256()
             with _asset_response(url) as resp:
@@ -371,6 +388,9 @@ class Updater:
                 self._state["stage"] = "extracting"
                 self._state["progress"] = 100
 
+            with _asset_response(url + ".sig") as response:
+                signature = response.raw.read(65)
+                verify_signature(asset_name, digest, signature)
             new_exe = _extract_executable(download_path, stage_dir)
             pid = os.getpid()
 
@@ -399,7 +419,7 @@ class Updater:
                     "-StageDir", str(stage_dir),
                     "-ErrorPath", str(error_path),
                 ],
-                close_fds=True,
+                env=cli_env(), close_fds=True,
                 creationflags=creation_flags,
             )
 

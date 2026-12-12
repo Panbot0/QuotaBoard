@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>额度看板 1.2.3</title>
+<title>额度看板 1.2.4</title>
 <script>
 const QB_SESSION = (() => {
   const token = new URLSearchParams(location.hash.slice(1)).get("session");
@@ -984,7 +984,7 @@ window.__prefetchedState = fetch("/api/state", {
         <button type="button" class="ver" id="ver-btn" title="点击检查更新" aria-label="检查更新">
           <span class="ver-dot" aria-hidden="true"></span>
           <span class="ver-spin" aria-hidden="true"></span>
-          <span id="ver-label">v1.2.3</span>
+          <span id="ver-label">v1.2.4</span>
         </button>
         <button type="button" class="ver-gh" id="github-btn" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1381,7 +1381,7 @@ function trDynamic(val) {
 function applyStaticI18n() {
   const t = T();
   document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
-  document.title = `${t.appName} 1.2.3`;
+  document.title = `${t.appName} 1.2.4`;
   const bt = $("#brand-title"); if (bt) bt.textContent = t.appName;
   const wc = $(".win-controls"); if (wc) wc.setAttribute("aria-label", t.winControls);
   const wmin = $("#win-min"); if (wmin) { wmin.title = t.winMin; wmin.setAttribute("aria-label", t.winMin); }
@@ -1459,9 +1459,9 @@ function syncVersionBadge(info = UPDATE_INFO) {
     btn.title = t.updChecking;
   } else if (avail) {
     lbl.textContent = t.verUpdateLabel(info.latest);
-    btn.title = t.updAvailTitle(info.current || "1.2.3", info.latest);
+    btn.title = t.updAvailTitle(info.current || "1.2.4", info.latest);
   } else {
-    lbl.textContent = "v1.2.3";
+    lbl.textContent = "v1.2.4";
     btn.title = t.verCheckTitle;
   }
 }
@@ -1470,7 +1470,7 @@ function renderUpdateModal(info) {
   const t = T();
   const box = $("#update-content");
   if (!box) return;
-  const cur = info?.current || "1.2.3";
+  const cur = info?.current || "1.2.4";
   const stage = info?.stage || "idle";
 
   if (stage === "checking" || info?.checking) {
@@ -1577,13 +1577,13 @@ async function checkForUpdates() {
     startUpdatePolling();
     return;
   }
-  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.3" }), checking: true, stage: "checking", error: "" };
+  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.4" }), checking: true, stage: "checking", error: "" };
   syncVersionBadge(UPDATE_INFO);
   renderUpdateModal(UPDATE_INFO);
   try {
     UPDATE_INFO = await api("update/check", "POST");
   } catch (err) {
-    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.3" }), checking: false, stage: "error", error: err.message };
+    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.4" }), checking: false, stage: "error", error: err.message };
   }
   syncVersionBadge(UPDATE_INFO);
   if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
@@ -1934,7 +1934,7 @@ async function pull() {
         rendered = "";
       }
       if (state.update) {
-        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.3" }), ...state.update };
+        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.4" }), ...state.update };
         syncVersionBadge(UPDATE_INFO);
       }
       STATE = state;

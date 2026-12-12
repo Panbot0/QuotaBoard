@@ -3,6 +3,9 @@ build/
 dist/
 pack/
 QuotaBoard-release-*.zip
+*.zip.sig
+*.dpapi
+*.bak
 release-history/
 __pycache__/
 *.pyc

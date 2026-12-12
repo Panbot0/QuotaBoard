@@ -626,7 +626,7 @@ class DesktopWidget(threading.Thread):
                 self._set_hover(idx)
             self._animate()
         except Exception as e:
-            self._dbg(f"poll error {type(e).__name__}: {e}")
+            self._dbg(f"poll error {type(e).__name__}")
         active = bool(self.drag or self._tip_fade_job or self._fade_job or
                       (self.visible and (self._moving or self._tip_moving)))
         self._timer_precision(active)
@@ -978,13 +978,13 @@ class DesktopWidget(threading.Thread):
                         self._tip_forced = True
                         self.root.after(400, lambda: self._show_tip(self.items[0], 0))
                 self._dbg(f"tick geo={self.root.geometry()} vis={self.root.winfo_ismapped()} "
-                          f"items={self.items}")
+                          f"count={len(self.items)}")
             elif self.visible:
                 self.visible = False
                 self._hide_tip(immediate=True)
                 self._fade_to(0.0, 160, on_done=self.root.withdraw)
         except Exception as e:
-            self._dbg(f"tick error {type(e).__name__}: {e}")
+            self._dbg(f"tick error {type(e).__name__}")
 
     def _tick(self) -> None:
         self._tick_once()

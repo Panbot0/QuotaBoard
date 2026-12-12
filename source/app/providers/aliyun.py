@@ -59,7 +59,7 @@ def _resolve_cmd() -> list[str] | None:
 def _cli_env(profile: Path | None) -> dict:
     if profile is not None:
         secure_profile(profile)
-    env = profile_env(profile) if profile is not None else dict(os.environ)
+    env = profile_env(profile)
     env.update(BAILIAN_CALLER_TYPE="script", BAILIAN_CALLER_NAME="quotaboard")
     return env
 

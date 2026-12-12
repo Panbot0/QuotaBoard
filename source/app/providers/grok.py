@@ -18,6 +18,7 @@ from pathlib import Path
 import requests
 
 from . import grok_session
+from ..secretbox import read_session, seal_session
 from .base import ProviderResult, bal, metric, need_config, win
 from ..accounts import profile_env, spawn_login
 from .grok_session import RenewError, auth_path
@@ -109,15 +110,15 @@ def _discover_xai_endpoints() -> tuple[str, str]:
         resp = requests.get(
             f"{XAI_ISSUER}/.well-known/openid-configuration",
             headers={"Accept": "application/json"},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
         if resp.status_code == 200:
             doc = resp.json() or {}
             dev = doc.get("device_authorization_endpoint")
             tok = doc.get("token_endpoint")
             return (
-                dev if isinstance(dev, str) and dev.startswith("https://") else XAI_DEVICE_ENDPOINT,
-                tok if isinstance(tok, str) and tok.startswith("https://") else XAI_TOKEN_ENDPOINT,
+                dev if isinstance(dev, str) and dev.startswith(XAI_ISSUER + "/") else XAI_DEVICE_ENDPOINT,
+                tok if isinstance(tok, str) and tok.startswith(XAI_ISSUER + "/") else XAI_TOKEN_ENDPOINT,
             )
     except Exception:
         pass
@@ -134,7 +135,7 @@ class _GrokDeviceLogin:
         self.token_endpoint = token_ep
         try:
             resp = requests.post(
-                device_ep,
+                device_ep, allow_redirects=False,
                 data={
                     "client_id": XAI_CLIENT_ID,
                     "scope": "openid profile email offline_access grok-cli:access",
@@ -149,7 +150,7 @@ class _GrokDeviceLogin:
 
         device_code = body.get("device_code")
         verify_url = body.get("verification_uri_complete") or body.get("verification_uri")
-        if not isinstance(device_code, str) or not device_code or not isinstance(verify_url, str) or not verify_url:
+        if not isinstance(device_code, str) or not device_code or not isinstance(verify_url, str) or not verify_url.startswith(("https://auth.x.ai/", "https://accounts.x.ai/", "https://grok.com/", "https://x.ai/")):
             raise RuntimeError("xAI 授权服务未返回有效的浏览器登录链接，请稍后重试")
 
         self.device_code = device_code
@@ -191,11 +192,11 @@ class _GrokDeviceLogin:
             store: dict = {}
             if target.is_file():
                 try:
-                    loaded = json.loads(target.read_text(encoding="utf-8"))
+                    loaded = read_session(target)
                     if isinstance(loaded, dict) and not isinstance(loaded.get("key"), str):
                         store = loaded
-                except Exception:
-                    store = {}
+                except Exception as exc:
+                    raise OSError("无法读取现有会话") from exc
             store[XAI_SCOPE] = entry
             grok_session._atomic_write(target, store)
 
@@ -210,7 +211,7 @@ class _GrokDeviceLogin:
                 return 1
             try:
                 resp = requests.post(
-                    self.token_endpoint,
+                    self.token_endpoint, allow_redirects=False,
                     data={
                         "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
                         "device_code": self.device_code,
@@ -328,6 +329,8 @@ def _fill(result: ProviderResult, resp: requests.Response, headers: dict) -> Pro
 
 def fetch(cfg: dict) -> ProviderResult:
     profile = cfg.get("profile")
+    if profile is not None:
+        seal_session(profile / ".grok/auth.json")
     options = {"path": profile / ".grok/auth.json"} if profile is not None else {}
     try:
         token = grok_session.ensure_access_token(**options)

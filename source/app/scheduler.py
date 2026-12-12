@@ -128,7 +128,7 @@ class Scheduler:
             return
         self._alerted[res["id"]] = now
         w = hot[0]
-        name = f"{res['name']} · {res['account_name']}"
+        name = res["name"]
         try:
             self.notify(f"{name} {w['label']} 已用 {w['used']:.0f}%", name)
         except Exception:
@@ -142,6 +142,8 @@ class Scheduler:
                 now = time.time()
                 if now - last_prune > 3600:
                     store.prune()
+                    if not last_prune:
+                        threading.Thread(target=store.migrate_history, daemon=True).start()
                     last_prune = now
             except Exception:
                 pass

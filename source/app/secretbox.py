@@ -11,6 +11,7 @@ import json
 import os
 import pathlib
 import threading
+import tempfile
 from ctypes import wintypes
 
 MAGIC = b"QBX1"
@@ -56,6 +57,51 @@ def unprotect(data: bytes) -> bytes:
         kernel32.LocalFree(b_out.pbData)
 
 
+def atomic_bytes(path, payload):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        name = pathlib.Path(tmp.name)
+        try:
+            tmp.write(payload)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        except Exception:
+            tmp.close()
+            name.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(name, path)
+    finally:
+        name.unlink(missing_ok=True)
+
+
+def seal(payload):
+    blob = MAGIC + protect(payload)
+    if unprotect(blob[len(MAGIC):]) != payload:
+        raise OSError("加密校验失败")
+    return blob
+
+
+def read_session(path):
+    raw = path.read_bytes()
+    if raw.startswith(MAGIC):
+        raw = unprotect(raw[len(MAGIC):])
+    return json.loads(raw.decode("utf-8-sig"))
+
+
+def seal_session(path):
+    if not path.is_file():
+        return
+    if (path.resolve() != path.parent.parent.resolve() / path.parent.name / path.name
+            or path.stat().st_nlink != 1):
+        raise OSError("Linked session file")
+    raw = path.read_bytes()
+    if raw.startswith(MAGIC):
+        return
+    if not isinstance(json.loads(raw.decode("utf-8-sig")), dict):
+        raise ValueError("Invalid session")
+    atomic_bytes(path, seal(raw))
+
+
 class SecretBox:
     def __init__(self, path: pathlib.Path) -> None:
         self.path = pathlib.Path(path)
@@ -69,23 +115,23 @@ class SecretBox:
         except FileNotFoundError:
             return {}
         if not raw.startswith(MAGIC):
-            return {}
+            raise OSError("密钥库格式异常，原文件已保留")
         try:
-            return json.loads(unprotect(raw[len(MAGIC):]).decode("utf-8"))
-        except Exception:
-            # 换用户/换机器解不开：当成空库，不覆盖原文件
-            return {}
+            data = json.loads(unprotect(raw[len(MAGIC):]))
+            if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+                raise ValueError()
+            return data
+        except Exception as exc:
+            raise OSError("密钥库无法解密，原文件已保留") from exc
 
     def _write(self, d: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        blob = MAGIC + protect(json.dumps(d, ensure_ascii=False).encode("utf-8"))
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_bytes(blob)
-        try:
-            os.chmod(tmp, 0o600)
-        except Exception:
-            pass
-        os.replace(tmp, self.path)
+        blob = seal(json.dumps(d, ensure_ascii=False).encode("utf-8"))
+        if self.path.exists():
+            if self._read() != self._cache:
+                raise OSError("密钥库已变化，请重新启动")
+            atomic_bytes(self.path.with_suffix(".bin.bak"), self.path.read_bytes())
+        atomic_bytes(self.path, blob)
 
     def _data(self) -> dict:
         if self._cache is None:
@@ -115,6 +161,7 @@ class SecretBox:
             if len(retained) != len(original):
                 self._write(retained)
                 self._cache = retained
+                atomic_bytes(self.path.with_suffix(".bin.bak"), self.path.read_bytes())
 
     def import_from(self, other: dict[str, str]) -> None:
         """把旧存储（凭据管理器 / 明文文件）里的值迁进来。"""

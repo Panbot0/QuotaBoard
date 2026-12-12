@@ -34,18 +34,13 @@ def start_login(profile: pathlib.Path | None):
     cli = _find_cli()
     if cli is None:
         raise RuntimeError("请先安装 Antigravity CLI 1.5.22 或更新版本")
-    env = profile_env(profile) if profile is not None else dict(os.environ)
+    env = profile_env(profile)
     env["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true"
     return spawn_login([str(cli), "--log-file", os.devnull, "login"], profile, env)
 
 
 def _query(cli: pathlib.Path, profile: pathlib.Path | None = None) -> subprocess.CompletedProcess:
-    env = {
-        key: value for key, value in os.environ.items()
-        if not key.upper().startswith(
-            ("AGY_", "ANTIGRAVITY_", "GEMINI_", "GOOGLE_", "GCLOUD_", "CLOUDSDK_", "SSH_")
-        )
-    }
+    env = profile_env(None)
     # 后台刷新不打开浏览器。登录由用户在终端中的官方 CLI 完成。
     if profile is not None:
         profile.mkdir(parents=True, exist_ok=True)

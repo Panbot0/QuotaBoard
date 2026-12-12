@@ -368,7 +368,7 @@ def _ensure_streams() -> None:
     if sys.stdout is not None and sys.stderr is not None:
         return
     try:
-        f = open(config.DATA / "app.log", "a", encoding="utf-8", buffering=1)
+        f = open(os.devnull, "a", encoding="utf-8", buffering=1)
     except Exception:
         return
     if sys.stdout is None:
@@ -378,7 +378,6 @@ def _ensure_streams() -> None:
 
 
 def main() -> None:
-    _ensure_streams()
     _init_dpi_awareness()
     ap = argparse.ArgumentParser()
     ap.add_argument("--headless", action="store_true", help="只跑服务，不开窗口和托盘")
@@ -388,6 +387,16 @@ def main() -> None:
     ap.add_argument("--autostart", choices=["on", "off"], help="写入/删除开机自启后退出")
     args = ap.parse_args()
 
+    if not args.headless and not args.autostart and already_running():
+        return
+    try:
+        config.secure_storage()
+    except Exception:
+        import ctypes
+        if not args.background and not args.headless:
+            ctypes.windll.user32.MessageBoxW(None, "无法保护或读取本地数据，请检查 Windows 用户、目录权限和配置文件。", "QuotaBoard", 0x10)
+        sys.exit(1)
+    _ensure_streams()
     if args.autostart:
         on = args.autostart == "on"
         set_autostart(on)
@@ -395,8 +404,6 @@ def main() -> None:
         print(f"autostart={'on' if on else 'off'} -> {autostart_path()}")
         return
 
-    if not args.headless and already_running():
-        return                                   # 已有实例：交给托盘里的那个
 
     try:
         listener = runtime.listen(args.port)
@@ -407,7 +414,7 @@ def main() -> None:
     dashboard_url = f"{url}/#session={runtime.API_SESSION}"
 
     if args.headless:
-        print(f"额度看板运行在 {dashboard_url}  (Ctrl+C 退出)", flush=True)
+        print(f"额度看板运行在 {dashboard_url if sys.stdout.isatty() else url}  (Ctrl+C 退出)", flush=True)
         try:
             runtime.serve(listener)
         except KeyboardInterrupt:

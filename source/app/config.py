@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -12,7 +13,8 @@ import pathlib
 import sys
 import threading
 
-from .secretbox import SecretBox
+from .secretbox import SecretBox, atomic_bytes, protect, seal, unprotect
+from .privacy import restrict
 
 SERVICE = "QuotaBoard"                      # 旧版 keyring 服务名，仅用于迁移
 KNOWN_SECRETS = ("deepseek_api_key", "volc_ak", "volc_sk")
@@ -50,6 +52,48 @@ def _pick_data_dir() -> pathlib.Path:
 
 
 DATA = _pick_data_dir()
+
+
+def secure_storage():
+    restrict(DATA)
+    if getattr(sys, "frozen", False):
+        try:
+            restrict(pathlib.Path(sys.executable))
+        except Exception:
+            # Installed copies may be owned by an administrator.
+            if os.access(sys.executable, os.W_OK) and ROOT == DATA.parent:
+                raise
+    if CONFIG_PATH.exists():
+        with _lock:
+            cfg = load()
+            if cfg.get("accounts"):
+                save(cfg)
+    from .secretbox import seal_session
+    profiles = DATA / "accounts"
+    if profiles.is_dir() and profiles.resolve() == DATA.resolve() / "accounts":
+        for profile in profiles.iterdir():
+            if profile.is_dir() and profile.resolve() == profiles.resolve() / profile.name:
+                for cli in (".grok", ".codex"):
+                    try:
+                        seal_session(profile / cli / "auth.json")
+                    except (OSError, ValueError):
+                        # Leave unreadable profiles intact so other accounts can still start.
+                        continue
+    for name in ("gemini_token.json", "app.log", "widget.log", "server.log", "gui.log", "window.log"):
+        old = DATA / name
+        archived = DATA / (name + ".dpapi")
+        if old.is_file() and old.stat().st_size and not archived.exists():
+            if old.lstat().st_file_attributes & 0x400 or old.stat().st_nlink != 1:
+                continue
+            raw = old.read_bytes()
+            atomic_bytes(archived, seal(raw))
+            if old.read_bytes() == raw:
+                try:
+                    old.unlink()
+                except PermissionError:
+                    pass
+
+
 CONFIG_PATH = DATA / "config.json"
 LEGACY_PLAINTEXT = DATA / "secrets.json"
 BOX = SecretBox(DATA / "secrets.bin")
@@ -135,8 +179,12 @@ def load() -> dict:
         )
         try:
             raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except FileNotFoundError:
             raw = {}
+        if "private_names" in raw:
+            names = json.loads(unprotect(base64.b64decode(raw.pop("private_names"), validate=True)))
+            for row in raw.get("accounts", []):
+                row.update(names.get(row["id"], {}))
         for k, v in raw.items():
             if isinstance(v, dict) and isinstance(cfg.get(k), dict):
                 cfg[k].update(v)
@@ -153,9 +201,13 @@ def load() -> dict:
 
 def save(cfg: dict) -> None:
     with _lock:
-        tmp = CONFIG_PATH.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, CONFIG_PATH)
+        public = dict(cfg)
+        if cfg.get("accounts"):
+            rows = [dict(row) for row in cfg["accounts"]]
+            names = {row["id"]: {k: row.pop(k) for k in ("identity", "name") if k in row} for row in rows}
+            public["accounts"] = rows
+            public["private_names"] = base64.b64encode(protect(json.dumps(names).encode())).decode()
+        atomic_bytes(CONFIG_PATH, json.dumps(public, ensure_ascii=False, indent=2).encode())
 
 
 def update(change):

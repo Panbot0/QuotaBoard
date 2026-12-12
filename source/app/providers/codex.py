@@ -9,6 +9,7 @@ import time
 
 import requests
 
+from ..secretbox import read_session, seal_session
 from ..accounts import profile_env, spawn_login
 from .base import ProviderResult, metric, need_config, token_claims, win
 
@@ -51,7 +52,7 @@ def _refresh(path: pathlib.Path, refresh_token: str) -> str | None:
             "client_id": CLIENT_ID,
             "refresh_token": refresh_token,
             "scope": "openid profile email",
-        }, timeout=25)
+        }, timeout=25, allow_redirects=False)
         if r.status_code != 200:
             return None
         tok = r.json().get("access_token")
@@ -80,9 +81,11 @@ def fetch(cfg: dict) -> ProviderResult:
     if not p.exists():
         return need_config(ID, NAME, "还没有 Codex 会话，请打开「编辑配置」登录")
     try:
-        d = json.loads(p.read_text(encoding="utf-8"))
+        if profile is not None:
+            seal_session(p)
+        d = read_session(p)
     except Exception as e:
-        r = ProviderResult(id=ID, name=NAME, error=f"读取 auth.json 失败: {e}")
+        r = ProviderResult(id=ID, name=NAME, error="无法读取登录凭据，请检查当前用户权限")
         r.fetched_at = time.time()
         return r
     tokens = d.get("tokens") or {}

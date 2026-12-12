@@ -11,68 +11,17 @@ import stat
 import subprocess
 
 from . import config
+from .privacy import cli_env, restrict
 
 KEY_FIELDS = {"deepseek": ("deepseek_api_key",), "volc": ("volc_ak", "volc_sk")}
 LOGIN_PROVIDERS = {"codex", "grok", "gemini", "aliyun"}
 CODING_SUFFIX = ":coding-plan"
 
-_SECURED_PROFILES: set[str] = set()
-_WINDOWS_USER_SID: str | None = None
-
-
 def secure_profile(profile: Path | None) -> None:
-    """给 CLI 隔离配置目录设置百炼要求的私有 Windows ACL。"""
-    global _WINDOWS_USER_SID
-    if profile is None or os.name != "nt":
+    if profile is None:
         return
-    path = Path(profile)
-    key = os.path.normcase(str(path.resolve()))
-    if key in _SECURED_PROFILES:
-        return
-    path.mkdir(parents=True, exist_ok=True)
-    if _WINDOWS_USER_SID is None:
-        try:
-            raw = subprocess.check_output(
-                ["whoami", "/user", "/fo", "csv", "/nh"],
-                text=True, stderr=subprocess.DEVNULL,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise RuntimeError("无法识别当前 Windows 用户，不能保护百炼账号配置目录。") from exc
-        match = re.search(r'"(S-\d-[^"]+)"', raw)
-        if not match:
-            raise RuntimeError("无法识别当前 Windows 用户 SID，不能保护百炼账号配置目录。")
-        _WINDOWS_USER_SID = match.group(1)
-
-    directory_principals = (
-        f"*{_WINDOWS_USER_SID}:(OI)(CI)F",
-        "*S-1-5-18:(OI)(CI)F",
-        "*S-1-5-32-544:(OI)(CI)F",
-    )
-    file_principals = tuple(item.replace(":(OI)(CI)F", ":F") for item in directory_principals)
-
-    def set_acl(target: Path, grants: tuple[str, ...]) -> None:
-        try:
-            completed = subprocess.run(
-                ["icacls", str(target), "/inheritance:r", "/grant:r", *grants, "/C"],
-                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-        except OSError as exc:
-            raise RuntimeError("找不到 icacls，不能保护百炼账号配置目录。") from exc
-        report = (completed.stdout or "") + (completed.stderr or "")
-        if completed.returncode != 0 or re.search(r"Failed processing\s+[1-9]", report):
-            raise RuntimeError("无法保护百炼账号配置目录，请确认当前用户有权限访问该目录。")
-
-    set_acl(path, directory_principals)
-    state = path / ".bailian"
-    if state.is_dir():
-        for current, directories, files in os.walk(state, topdown=True, followlinks=False):
-            for name in directories:
-                set_acl(Path(current) / name, directory_principals)
-            for name in files:
-                set_acl(Path(current) / name, file_principals)
-    _SECURED_PROFILES.add(key)
+    profile.mkdir(parents=True, exist_ok=True)
+    restrict(profile)
 
 
 def account_id(card_id: str) -> str:
@@ -123,11 +72,15 @@ def display_name(row: dict) -> str:
 
 
 def profile_path(row: dict) -> Path | None:
-    if row.get("profile_id"):
-        return config.DATA / "accounts" / row["profile_id"]
-    if not row.get("legacy"):
-        return config.DATA / "accounts" / row["id"]
-    return None
+    key = row.get("profile_id") or (None if row.get("legacy") else row["id"])
+    if not key:
+        return None
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", key):
+        raise OSError("Invalid account profile")
+    path = config.DATA / "accounts" / key
+    if path.resolve() != config.DATA.resolve() / "accounts" / key:
+        raise OSError("Linked account profile")
+    return path
 
 
 def history_key(row: dict, card_id: str) -> str:
@@ -158,7 +111,7 @@ def remove_managed_profile(path: Path) -> None:
     except FileNotFoundError:
         pass
     except OSError:
-        logging.getLogger(__name__).warning("Could not remove retired account profile", exc_info=True)
+        logging.getLogger(__name__).warning("Could not remove retired account profile")
 
 
 def credential_slot(row: dict) -> str:
@@ -189,13 +142,12 @@ def fetch_config(cfg: dict, row: dict) -> dict:
     return scoped
 
 
-def profile_env(profile: Path) -> dict:
-    # Go、Node 与各 CLI 在 Windows 上查找用户目录的顺序不同。
-    excluded = ("HOMEDRIVE", "HOMEPATH", "XDG_", "BAILIAN_", "DASHSCOPE_",
-                "ALIBABA_CLOUD_", "ANTIGRAVITY_", "AGY_", "GEMINI_", "GOOGLE_",
-                "GCLOUD_", "CLOUDSDK_", "CODEX_", "GROK_", "OPENAI_API_KEY", "XAI_API_KEY")
-    env = {k: v for k, v in os.environ.items()
-           if not k.upper().startswith(excluded)}
+def profile_env(profile: Path | None) -> dict:
+    env = cli_env()
+    if profile is None:
+        return env
+    env.pop("HOMEDRIVE", None)
+    env.pop("HOMEPATH", None)
     home = str(profile)
     env.update(HOME=home, USERPROFILE=home, CODEX_HOME=str(profile / ".codex"),
                GROK_HOME=str(profile / ".grok"), AGY_CLI_FORCE_FILE_TOKEN_STORAGE="1")
@@ -205,5 +157,5 @@ def profile_env(profile: Path) -> dict:
 def spawn_login(args: list[str], profile: Path | None, env: dict | None = None):
     if profile is not None:
         profile.mkdir(parents=True, exist_ok=True)
-    return subprocess.Popen(args, cwd=profile or Path.home(), env=env, close_fds=True,
+    return subprocess.Popen(args, cwd=profile or Path.home(), env=env or cli_env(), close_fds=True,
                             creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))

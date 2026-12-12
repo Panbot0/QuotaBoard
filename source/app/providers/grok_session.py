@@ -25,6 +25,9 @@ import time
 from pathlib import Path
 
 import requests
+from ..secretbox import MAGIC, read_session, seal
+
+ISSUERS = ("https://auth.x.ai", "https://accounts.x.ai")
 
 # 绑住导入时的函数。看板里别的请求被替换时，续期仍然打到签发方。
 _http_get = requests.get
@@ -136,7 +139,7 @@ def read_choice(path: Path | None = None) -> tuple[dict, str, dict | None]:
     if not path.is_file():
         raise RenewError("还没有 Grok 会话，请打开「编辑配置」登录", relogin=True, missing=True)
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = read_session(path)
     except Exception:
         raise RenewError("读取 Grok 登录文件失败，请在「编辑配置」中重新登录。", relogin=True) from None
     if not isinstance(data, dict):
@@ -169,12 +172,14 @@ def _oauth_error(resp: requests.Response) -> str | None:
 
 def _token_endpoint(issuer: str) -> str:
     key = issuer.rstrip("/")
+    if key not in ISSUERS:
+        raise RenewError("不受信任的登录签发方，请重新登录。", relogin=True)
     cached = _discovery_cache.get(key)
     if cached and time.time() - cached[1] < DISCOVERY_TTL:
         return cached[0]
     try:
         resp = _http_get(
-            key + "/.well-known/openid-configuration",
+            key + "/.well-known/openid-configuration", allow_redirects=False,
             timeout=15,
             headers={"Accept": "application/json"},
         )
@@ -186,16 +191,9 @@ def _token_endpoint(issuer: str) -> str:
             relogin=True,
         ) from None
     endpoint = doc.get("token_endpoint") if isinstance(doc, dict) else None
-    if not isinstance(endpoint, str) or not endpoint.startswith(("https://", "http://")):
-        raise RenewError(
-            "登录令牌需要续期，但签发方没有给出可用的令牌地址。请在「编辑配置」中重新登录。",
-            relogin=True,
-        )
-    if "auth.x.ai" in endpoint and "auth.x.ai" not in key:
-        raise RenewError(
-            "登录令牌的签发方和令牌地址对不上，已停止续期。请在「编辑配置」中重新登录。",
-            relogin=True,
-        )
+    if (resp.status_code != 200 or doc.get("issuer", key) != key
+            or not isinstance(endpoint, str) or not endpoint.startswith(key + "/")):
+        raise RenewError("令牌地址与签发方不匹配，已停止续期。", relogin=True)
     _discovery_cache[key] = (endpoint, time.time())
     return endpoint
 
@@ -214,7 +212,7 @@ def _exchange(entry: dict, issuer: str, client: str) -> dict:
         data["principal_id"] = principal_id
     try:
         resp = _http_post(
-            _token_endpoint(issuer),
+            _token_endpoint(issuer), allow_redirects=False,
             data=data,
             timeout=15,
             headers={"Accept": "application/json"},
@@ -272,7 +270,10 @@ def _atomic_write(path: Path, store: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(store, ensure_ascii=False, indent=2) + "\n"
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(payload, encoding="utf-8")
+    if path.exists() and path.read_bytes().startswith(MAGIC):
+        tmp.write_bytes(seal(payload.encode("utf-8")))
+    else:
+        tmp.write_text(payload, encoding="utf-8")
     if os.name != "nt":
         os.chmod(tmp, 0o600)
     os.replace(tmp, path)

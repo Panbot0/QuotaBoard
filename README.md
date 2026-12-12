@@ -1,6 +1,6 @@
 # QuotaBoard
 
-**v1.2.3 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
+**v1.2.4 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
 下载并解压 [GitHub Releases 上的 Windows x64 便携包](https://github.com/Panbot0/QuotaBoard/releases/latest)，双击 `QuotaBoard.exe`。运行便携版无需安装 Python。
 
@@ -13,6 +13,17 @@
 ![三种桌面轮盘和浮窗对比，经典使用纯色双环，云瓷使用浅色圆盘，夜航仪表使用分段刻度](docs/images/widgets.png)
 
 图中的账号、额度与余额均为示例数据。
+
+## v1.2.4 安全更新
+
+- 收紧 Windows 程序文件、数据目录、账号目录和更新临时目录的访问权限，减少传给外部 CLI 的环境变量。
+- 用 Windows DPAPI 保护账号显示名称、额度和余额历史内容，以及看板管理的 Codex、Grok 登录会话。Gemini、百炼仍由官方 CLI 管理，使用受限账号目录。
+- 密钥库无法解密时停止写入，保存时保留加密备份。旧版 Gemini 令牌文件和非空旧日志会在本地加密归档。通知不再显示账号名。
+- Grok 登录与续期限制为受信任的 HTTPS 地址。自本版起，后续自动更新除大小和 SHA-256 外，还必须通过 Ed25519 签名校验。
+
+请使用同一 Windows 用户升级，先退出旧版并妥善备份 data 文件夹，再解压新版。首次运行会迁移本地数据，旧版无法直接读取加密后的内容。请勿让新旧版共用同一份数据。DPAPI 无法防止以当前用户权限运行的恶意软件。
+
+下载时选择 ZIP 即可。同名 `.zip.sig` 是独立的发行包签名，不是 Windows Authenticode 证书。v1.2.3 升级到此版本时仍使用原有的 SHA-256 校验。
 
 ## v1.2.3 更新内容
 
@@ -87,9 +98,15 @@ python source/scripts/pack_portable.py
 
 # English
 
-**v1.2.3 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+**v1.2.4 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
 
 [Preview the dashboard and all three widget themes](#界面预览) with sample accounts and quotas.
+
+## Security changes in v1.2.4
+
+Windows permissions now restrict access to local data. DPAPI protects account names, history payloads and app-managed Codex and Grok sessions. Gemini and Bailian still use CLI-managed files. The updater now requires Ed25519 signatures in addition to SHA-256 checks for future releases. The signature is separate from Windows Authenticode.
+
+Exit the old app and back up the data folder securely before upgrading under the same Windows account. Older versions cannot read migrated data. DPAPI does not protect against malware running as your user.
 
 ## What's new in v1.2.3
 

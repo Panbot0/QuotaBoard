@@ -114,6 +114,8 @@ class GrokSessionTest(unittest.TestCase):
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         self.issuer = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        from unittest.mock import patch
+        self.enterContext(patch.object(grok_session, "ISSUERS", (self.issuer,)))
 
     def tearDown(self):
         self.httpd.shutdown()

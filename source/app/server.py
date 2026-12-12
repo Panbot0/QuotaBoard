@@ -21,6 +21,7 @@ from . import accounts, config, i18n, store
 from .providers import BY_ID, PROVIDERS
 from .runtime import API_SESSION, ON_LANGUAGE_CHANGE, ON_WIDGET_CHANGE, QUIT
 from .scheduler import scheduler
+from .secretbox import seal_session
 from .updater import updater
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -227,7 +228,7 @@ def _remove_account_secrets(slots: set[str]) -> None:
         try:
             config.BOX.remove(slots)
         except OSError:
-            logging.getLogger(__name__).warning("Could not remove retired account credentials", exc_info=True)
+            logging.getLogger(__name__).warning("Could not remove retired account credentials")
 
 
 @app.post("/api/accounts/{aid}/login")
@@ -242,6 +243,7 @@ def login_account(aid: str):
         profile_id = f"{aid}-{uuid4().hex}"
         profile = config.DATA / "accounts" / profile_id
         try:
+            accounts.secure_profile(profile)
             process = BY_ID[provider].start_login(profile)
         except (OSError, RuntimeError) as exc:
             accounts.remove_managed_profile(profile)
@@ -272,6 +274,8 @@ def _finish_login(aid, process, profile_id):
         if code == 0:
             def change(cfg):
                 row = _account(cfg, aid)
+                if staged and row["provider"] in ("codex", "grok"):
+                    seal_session(staged / ("." + row["provider"]) / "auth.json")
                 old = accounts.profile_path(row)
                 row.pop("identity", None)
                 if profile_id:
@@ -283,7 +287,7 @@ def _finish_login(aid, process, profile_id):
                     scheduler.invalidate(aid)
                     if old and old != staged and staged:
                         scheduler.retire_profiles(aid, (old,))
-            except (HTTPException, OSError):
+            except (HTTPException, OSError, ValueError):
                 code = 1
         if code != 0 and staged:
             accounts.remove_managed_profile(staged)
