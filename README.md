@@ -1,34 +1,54 @@
 # QuotaBoard
 
-**v1.0.3 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
+**v1.2.3 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
-下载并解压 [QuotaBoard-release-1.0.3_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/download/v1.0.3/QuotaBoard-release-1.0.3_windows_x64.zip)，双击 `QuotaBoard.exe`。运行便携版无需安装 Python。
+## v1.2.3 更新内容
+
+- 在「设置 → 启动与桌面 → 轮盘与浮窗」中切换经典、云瓷和夜航仪表。悬停时图标放大，相邻图标让位，浮窗随光标切换。DeepSeek 按量付费直接显示余额。
+- 同一提供商可添加多个账号。在卡片中编辑用户名、重新登录或更换账号，拖动卡片即可同步调整轮盘顺序。
+- 火山方舟的 Agent Plan 和 Coding Plan 分卡显示。百炼支持控制台登录和套餐额度查询，改进 Grok 登录取消后的重试流程。
+- 优化主面板启动和首次淡入，改进任务栏最小化与恢复，以及不同缩放和刷新率下的动画。
+- 本机 API 增加会话校验，自动更新会验证下载包的 SHA-256，启动失败时可回退。
+
+下载并解压 [GitHub Releases 上的 Windows x64 便携包](https://github.com/Panbot0/QuotaBoard/releases/latest)，双击 `QuotaBoard.exe`。运行便携版无需安装 Python。
 
 ## 需要安装哪些 CLI
 
-只安装你想查看的来源。用自己的账号完成登录，再打开看板或点击「立即刷新」。
+只安装你想查看的来源。打开看板后，点击右下角的「+」，选择提供商并完成登录。用户名优先使用邮箱，也可在卡片的「编辑配置」中修改。可以为同一家提供商添加多个账号。
 
 | 来源 | 显示内容 | 安装和登录 |
 |---|---|---|
-| Codex | 5 小时、7 天额度与 credits | 安装 [Codex CLI](https://developers.openai.com/codex/cli)，可用 `npm install -g @openai/codex`。运行 `codex login`，选择 ChatGPT 账号登录。 |
-| Grok | 订阅用量、重置时间与余额 | 按 [Grok Build CLI 安装指南](https://docs.grok.com/build/agents-window/help/getting-started/install)安装 Windows 终端版，运行 `grok` 并登录。以后可在看板中重新登录。 |
-| Gemini | 5 小时和周额度、重置时间 | 安装 [Antigravity CLI](https://antigravity.google/docs/cli/install/) **1.5.22 或更新版本**，运行 `agy` 并用 Google 账号登录。可运行 `agy usage --json` 验证查询。 |
-| 阿里百炼 | 本月套餐、免费额度 | 参考[百炼 CLI 安装指南](https://docs.bailian.console.aliyun.com/en/model-studio/cli/installation)，运行 `npm install -g bailian-cli`，再运行 `bl auth login --console`。也可在看板设置中登录。 |
-| DeepSeek | 账户余额 | 在看板设置中填写自己的 DeepSeek API Key。 |
-| 火山引擎 | 5 小时、周、月额度与余额 | 在看板设置中填写自己的 AccessKey ID 和 Secret，建议使用只读账单权限。 |
+| Codex | 5 小时、7 天额度与 credits | 安装 [Codex CLI](https://developers.openai.com/codex/cli)，可用 `npm install -g @openai/codex`。在卡片上登录 ChatGPT 账号。 |
+| Grok | 订阅用量、重置时间与余额 | 按 [Grok Build CLI 安装指南](https://docs.grok.com/build/agents-window/help/getting-started/install)安装 Windows 终端版，在卡片上登录 xAI 账号。 |
+| Gemini | 5 小时和周额度、重置时间 | 安装 [Antigravity CLI](https://antigravity.google/docs/cli/install/) **1.5.22 或更新版本**，在卡片上登录 Google 账号。 |
+| 阿里百炼 | Token Plan、Coding Plan 和免费额度 | 参考[百炼 CLI 安装指南](https://docs.bailian.console.aliyun.com/en/model-studio/cli/installation)，运行 `npm install -g bailian-cli`，在卡片上完成百炼控制台登录。 |
+| DeepSeek | 账户余额 | 在添加账号浮窗填写自己的 DeepSeek API Key。 |
+| 火山引擎 | 5 小时、周、月额度与余额 | 在添加账号浮窗填写自己的 AccessKey ID 和 Secret，建议使用只读账单权限。 |
 
 Gemini 刷新时才启动 `agy usage --json`，取数完成后退出，60 秒内复用上一次成功结果。Antigravity 桌面版无需常驻。刚安装 CLI 时，重新打开终端与看板，确保它们能找到新命令。
 
+## 火山方舟个人套餐
+
+Agent Plan 显示 5 小时、周和月窗口的 AFP 额度。Coding Plan 显示 5 小时、周和月窗口及重置时间。两个套餐同时存在时，各自显示一张卡片，共用同一个账号配置。 [Agent Plan 接口](https://docs.volcengine.com/docs/ark/get-afp-usage-api?lang=zh) · [方舟 CLI 套餐说明](https://github.com/volcengine/ark-cli/blob/main/skills/arkcli-usage/references/arkcli-usage-plan.md)
+
+## 查找账号名称和百炼额度
+
+- 火山引擎 IAM 子用户使用官方 STS 和 IAM 接口，优先显示可读取的邮箱，其次显示子用户名。主账号可在控制台的「账号管理 → 基本信息」查看账号名或注册邮箱。 [火山引擎账号文档](https://docs.volcengine.com/docs/account-related/view-and-manage-account-information?lang=zh)
+- DeepSeek 可在开放平台登录后的个人资料中查看已绑定的邮箱或手机号码。余额 API 只提供余额字段，卡片名称可在「编辑配置」中填写。 [DeepSeek 余额 API](https://api-docs.deepseek.com/zh-cn/api/get-user-balance/)
+- 阿里百炼通过 `bl auth login --console` 完成控制台登录。Token Plan 使用官方命令 `bl usage token-plan --output json` 查询配额窗口和 `hasQuotaData`，软件显式使用 Token Plan profile；Coding Plan 和免费额度通过 `bl usage coding-plan`、`bl usage summary` 查询。阿里云登录名可在账号中心「概览」查看。 [百炼 CLI 鉴权](https://docs.bailian.console.aliyun.com/zh/model-studio/cli/installation) · [百炼 CLI 额度](https://docs.bailian.console.aliyun.com/en/model-studio/cli/usage-quota) · [阿里云账号中心](https://myaccount.console.aliyun.com/)
+
 ## 本地数据
 
-便携包包含程序和说明文件。首次启动时在本机创建 `data/`。DeepSeek 和火山引擎密钥通过 Windows DPAPI 加密，保存在 `data/secrets.bin`，只有当前 Windows 用户能解密。CLI 登录在本机完成，发行包不包含账号、密钥、登录凭据、配置、历史记录或日志。
+便携包包含程序和说明文件。首次启动时在本机创建 `data/`。DeepSeek 和火山引擎密钥通过 Windows DPAPI 加密，保存在 `data/secrets.bin`，只有当前 Windows 用户能解密。新建 CLI 账号的会话由各 CLI 保存在独立的本机账号目录。旧版配置和卡片顺序会自动迁移。发行包不包含账号、密钥、登录凭据、配置、历史记录或日志。
 
 ## 使用
 
-- 托盘菜单可打开看板、立即刷新、切换开机自启和退出。
+- 托盘菜单可打开看板、刷新全部、切换开机自启和退出。
 - 默认为每 5 分钟刷新一次。剩余额度低于或等于 25% 时显示黄色。
-- 设置中可启用桌面挂件。挂件吸附在屏幕右侧，可上下拖动。
-- 拖动看板卡片可调整排列顺序，挂件随之更新。
+- 系统设置可调整开机自启、自动刷新间隔和桌面挂件。挂件吸附在屏幕右侧，可上下拖动。
+- 拖动整张卡片或聚焦卡片后使用方向键调整排列顺序，挂件随之更新。
+
+卡片图标取自各产品官方站点或应用资源，各品牌标识归原权利人所有。 [ChatGPT 图标](https://chatgpt.com/) · [Grok 官方素材包](https://data.x.ai/logos/SpaceXAI_Grok_Assets.zip) · [Gemini](https://gemini.google.com/) · [DeepSeek](https://www.deepseek.com/) · [火山引擎](https://www.volcengine.com/) · [百炼控制台](https://bailian.console.aliyun.com/)
 
 ## 从源码运行与打包
 
@@ -42,10 +62,12 @@ python main.py
 ```powershell
 python -m pip install pyinstaller
 python -m PyInstaller --noconfirm QuotaBoard.spec
-python scripts/pack_portable.py
+python source/scripts/pack_portable.py
 ```
 
 便携 ZIP 包含 `QuotaBoard.exe`、`README.md`、`CHANGELOG.md` 和 `LICENSE`。
+
+仓库源码按用途放在 `source/`：运行代码在 `source/app/`，测试在 `source/tests/`，打包脚本在 `source/scripts/`。根目录保留当前 `QuotaBoard.exe` 和 GitHub 构建所需文件；历史发行包放在 `release-history/`。
 
 ## 许可
 
@@ -55,35 +77,42 @@ python scripts/pack_portable.py
 
 # English
 
-**v1.0.3 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+**v1.2.3 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
 
-Download and extract [QuotaBoard-release-1.0.3_windows_x64.zip](https://github.com/Panbot0/QuotaBoard/releases/download/v1.0.3/QuotaBoard-release-1.0.3_windows_x64.zip), then run `QuotaBoard.exe`. The portable build runs without Python.
+## What's new in v1.2.3
+
+- Choose Classic, Porcelain or Night Flight in Settings. Hover to magnify a gauge and slide between tooltips. DeepSeek shows the pay-as-you-go balance directly.
+- Add multiple accounts per provider, edit names, switch accounts and drag cards to reorder the widget.
+- View separate Volcengine plans, sign in to the Bailian console and retry cancelled Grok sign-ins.
+- Faster dashboard startup, smoother window transitions and better display scaling. Local API calls require a session and updates verify the ZIP checksum before installation.
+
+Download and extract [the Windows x64 portable ZIP from GitHub Releases](https://github.com/Panbot0/QuotaBoard/releases/latest), then run `QuotaBoard.exe`. The portable build runs without Python.
 
 ## Which CLIs to install
 
-Install the tools for the providers you use. Sign in with your own accounts, then open QuotaBoard or select Refresh.
+Install the tools for the providers you use. Open QuotaBoard, select the + button, choose a provider, and sign in. The card uses the email when available, and Edit configuration lets you set a name. You can add multiple accounts from the same provider.
 
 | Provider | What you see | Setup |
 |---|---|---|
-| Codex | 5-hour and 7-day limits and credits | Install the [Codex CLI](https://developers.openai.com/codex/cli), for example with `npm install -g @openai/codex`. Run `codex login` and sign in with ChatGPT. |
-| Grok | Subscription usage, reset time, and balance | Follow the [Grok Build CLI installation guide](https://docs.grok.com/build/agents-window/help/getting-started/install) for the Windows terminal version, run `grok`, and sign in. You can sign in again from QuotaBoard. |
-| Gemini | 5-hour and weekly quotas and reset times | Install [Antigravity CLI](https://antigravity.google/docs/cli/install/) **1.5.22 or later**, run `agy`, and sign in with Google. Use `agy usage --json` to check that the query works. |
-| Alibaba Bailian | Monthly plan and free quotas | Follow the [Bailian CLI installation guide](https://docs.bailian.console.aliyun.com/en/model-studio/cli/installation). Run `npm install -g bailian-cli`, then `bl auth login --console`. Settings also offers console sign-in. |
-| DeepSeek | Account balance | Enter your own DeepSeek API key in Settings. |
-| Volcengine | 5-hour, weekly, and monthly quotas and balance | Enter your own AccessKey ID and secret in Settings. Use read-only billing permissions. |
+| Codex | 5-hour and 7-day limits and credits | Install the [Codex CLI](https://developers.openai.com/codex/cli), for example with `npm install -g @openai/codex`. Sign in with ChatGPT from the card. |
+| Grok | Subscription usage, reset time, and balance | Follow the [Grok Build CLI installation guide](https://docs.grok.com/build/agents-window/help/getting-started/install) for the Windows terminal version. Sign in with xAI from the card. |
+| Gemini | 5-hour and weekly quotas and reset times | Install [Antigravity CLI](https://antigravity.google/docs/cli/install/) **1.5.22 or later**. Sign in with Google from the card. |
+| Alibaba Bailian | Token Plan, Coding Plan, and free quotas | Follow the [Bailian CLI installation guide](https://docs.bailian.console.aliyun.com/en/model-studio/cli/installation). Run `npm install -g bailian-cli` and authorize the card with Bailian OAuth. |
+| DeepSeek | Account balance | Enter your own DeepSeek API key in the Add account dialog. |
+| Volcengine | 5-hour, weekly, and monthly quotas and balance | Enter your own AccessKey ID and secret in the Add account dialog. Use read-only billing permissions. |
 
 Gemini runs `agy usage --json` on refresh. The process exits after the query, and QuotaBoard reuses a successful reading for 60 seconds. The Antigravity desktop app can stay closed. After installing a CLI, reopen the terminal and QuotaBoard so they can find the new command.
 
 ## Local data
 
-The portable build contains the app and documentation. It creates `data/` locally on first launch. Windows DPAPI encrypts DeepSeek and Volcengine keys in `data/secrets.bin` for the current Windows user. CLI sign-ins happen locally. The release contains no accounts, keys, sign-in credentials, settings, history, or logs.
+The portable build contains the app and documentation. It creates `data/` locally on first launch. Windows DPAPI encrypts DeepSeek and Volcengine keys in `data/secrets.bin` for the current Windows user. Each new CLI account uses a separate local profile. Existing configuration and card order migrate automatically. The release contains no accounts, keys, sign-in credentials, settings, history, or logs.
 
 ## Use
 
 - Open the dashboard, refresh, toggle startup, or quit from the tray menu.
 - QuotaBoard refreshes every five minutes by default. Remaining quota at 25% or below is yellow.
-- Enable the desktop widget in Settings. It stays at the right edge and can move vertically.
-- Drag the cards to reorder them. The widget follows that order.
+- System settings control startup, refresh interval, and the desktop widget. It stays at the right edge and can move vertically.
+- Drag the cards or focus a card and use the arrow keys to reorder them. The widget follows that order.
 
 ## Run from source and build
 
@@ -97,10 +126,12 @@ Use Python 3.11 to build the portable ZIP.
 ```powershell
 python -m pip install pyinstaller
 python -m PyInstaller --noconfirm QuotaBoard.spec
-python scripts/pack_portable.py
+python source/scripts/pack_portable.py
 ```
 
 The portable ZIP contains `QuotaBoard.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
+
+Repository source is grouped under `source/`: runtime code is in `source/app/`, tests in `source/tests/`, and packaging scripts in `source/scripts/`. The root keeps the current `QuotaBoard.exe` and GitHub build files; historical packages are in `release-history/`.
 
 ## License
 

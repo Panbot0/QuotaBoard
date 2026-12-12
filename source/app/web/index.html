@@ -1,0 +1,2679 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>额度看板 1.2.3</title>
+<script>
+const QB_SESSION = (() => {
+  const token = new URLSearchParams(location.hash.slice(1)).get("session");
+  if (token && /^[A-Za-z0-9_-]{43}$/.test(token)) {
+    sessionStorage.setItem("quotaboard-session", token);
+    history.replaceState(null, "", location.pathname + location.search);
+    return token;
+  }
+  return sessionStorage.getItem("quotaboard-session") || "";
+})();
+window.__prefetchedState = fetch("/api/state", {
+  cache: "no-store", headers: {"X-QuotaBoard-Session": QB_SESSION}
+}).then(r => r.ok ? r.json() : null).catch(() => null);
+</script>
+<style>
+  :root{
+    --bg:#090714;
+    --fg:#f0f3fa;
+    --fg2:#c6cee2;
+    --dim:#919ab5;
+    --accent:#a78bfa;
+    --ok1:#10b981;
+    --ok2:#4ade9f;
+    --warn1:#d97706;
+    --warn2:#fbbf24;
+    --bad:#f87171;
+    --glass:linear-gradient(165deg,rgba(255,255,255,.105) 0%,rgba(255,255,255,.04) 55%,rgba(255,255,255,.065) 100%);
+    --glass-hover:linear-gradient(165deg,rgba(255,255,255,.15) 0%,rgba(255,255,255,.06) 55%,rgba(255,255,255,.09) 100%);
+    --glass-line:rgba(255,255,255,.13);
+    --hover-line:rgba(216,180,254,.44);
+    --hover-glow:rgba(168,85,247,.22);
+    --ease:cubic-bezier(.22,1,.36,1);
+    --ease-modal:cubic-bezier(.16,1,.3,1);
+    --ease-out-soft:cubic-bezier(.4,0,.2,1);
+    --columns:1;
+  }
+  *{box-sizing:border-box}
+  html{color-scheme:dark;height:100%;overflow:hidden}
+  body{
+    margin:0;height:100vh;overflow:hidden;
+    display:flex;flex-direction:column;
+    background:var(--bg);color:var(--fg);
+    font:14px/1.45 "Microsoft YaHei UI","Segoe UI Variable","Segoe UI","PingFang SC",-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  body.is-resizing{user-select:none}
+  body.is-resizing #grid .card:hover{transform:none !important}
+
+  /* Custom Frosted-Glass Scrollbar for dialogs & inner overlays */
+  dialog::-webkit-scrollbar{width:10px;height:10px}
+  dialog::-webkit-scrollbar-track{margin:8px 0;border-radius:999px;background:rgba(255,255,255,.04)}
+  dialog::-webkit-scrollbar-thumb{
+    border-radius:999px;border:2px solid transparent;background-clip:padding-box;
+    background-image:linear-gradient(180deg,rgba(255,255,255,.26),rgba(216,180,254,.18));
+  }
+  dialog::-webkit-scrollbar-thumb:hover{
+    background-image:linear-gradient(180deg,rgba(255,255,255,.40),rgba(216,180,254,.30));
+  }
+
+  /* Fixed Amethyst Nebula Aurora Canvas (isolated GPU layer — prevents backdrop-filter flicker on sibling hover) */
+  .ambient-bg{
+    position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:#090714;
+    isolation:isolate;contain:strict;transform:translateZ(0);backface-visibility:hidden;
+  }
+  .ambient-bg::before{
+    content:"";position:absolute;inset:0;
+    background:
+      radial-gradient(46% 48% at 15% 10%, rgba(139,92,246,.54), transparent 72%),
+      radial-gradient(38% 42% at 86% 12%, rgba(56,189,248,.36), transparent 72%),
+      radial-gradient(42% 46% at 62% 58%, rgba(168,85,247,.28), transparent 74%),
+      radial-gradient(38% 44% at 12% 86%, rgba(236,72,153,.26), transparent 72%),
+      radial-gradient(40% 46% at 92% 88%, rgba(99,102,241,.36), transparent 72%),
+      radial-gradient(34% 38% at 20% 34%, rgba(167,139,250,.28), transparent 72%),
+      radial-gradient(32% 36% at 54% 18%, rgba(99,102,241,.24), transparent 72%),
+      radial-gradient(34% 38% at 84% 52%, rgba(217,70,239,.20), transparent 72%),
+      radial-gradient(34% 36% at 44% 94%, rgba(56,189,248,.20), transparent 72%),
+      linear-gradient(165deg,#130c24 0%,#0b0818 52%,#070610 100%);
+  }
+  .ambient-grain{
+    position:absolute;inset:0;opacity:.035;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /* Subtle 1px outer hairline for frameless desktop window */
+  .window-edge-frame{
+    position:fixed;inset:0;z-index:19;pointer-events:none;display:none;
+    border:1px solid rgba(255,255,255,.09);
+    contain:strict;transform:translate3d(0,0,0);backface-visibility:hidden;
+  }
+  body.is-desktop:not(.is-maximized) .window-edge-frame{display:block}
+
+  .svg-ic{width:15px;height:15px;flex:none;display:inline-block;vertical-align:middle}
+  .svg-ic.sm{width:13px;height:13px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .spin{animation:spin .9s linear infinite}
+
+  /* Frameless Window Edge Resize Handles (desktop app only, clear of scrollbar & window controls) */
+  .resize-edge{position:fixed;z-index:24;display:none;padding:0;margin:0;background:transparent;border:none;pointer-events:auto;touch-action:none}
+  body.is-desktop:not(.is-maximized) .resize-edge{display:block}
+  .resize-edge.edge-n{top:0;left:12px;right:12px;height:5px;cursor:ns-resize}
+  .resize-edge.edge-s{bottom:0;left:12px;right:12px;height:6px;cursor:ns-resize}
+  .resize-edge.edge-w{left:0;top:12px;bottom:12px;width:6px;cursor:ew-resize}
+  .resize-edge.edge-e{right:0;top:12px;bottom:12px;width:6px;cursor:ew-resize}
+  .resize-edge.edge-nw{top:0;left:0;width:12px;height:12px;z-index:25;cursor:nwse-resize}
+  .resize-edge.edge-ne{top:0;right:0;width:12px;height:12px;z-index:25;cursor:nesw-resize}
+  .resize-edge.edge-sw{bottom:0;left:0;width:12px;height:12px;z-index:25;cursor:nesw-resize}
+  .resize-edge.edge-se{bottom:0;right:0;width:12px;height:12px;z-index:25;cursor:nwse-resize}
+
+  /* Integrated Minimal Frameless Window Controls (own GPU layer so hover never invalidates backdrop-filter tiles) */
+  .win-controls{
+    position:fixed;top:7px;right:12px;z-index:22;display:none;align-items:center;gap:2px;
+    isolation:isolate;contain:layout style paint;
+    transform:translate3d(0,0,0);backface-visibility:hidden;will-change:transform;
+  }
+  body.is-desktop .win-controls{display:flex}
+  button.win-btn{
+    width:34px;height:26px;padding:0;border-radius:8px;
+    background:transparent;background-image:none;border:1px solid transparent;box-shadow:none;
+    color:rgba(240,243,250,.60);
+    transition:background-color .14s ease,color .14s ease;
+  }
+  button.win-btn:hover:not(:disabled){background:rgba(255,255,255,.10);background-image:none;border-color:transparent;box-shadow:none;color:var(--fg)}
+  button.win-btn.win-close:hover:not(:disabled){background:rgba(248,113,113,.28);background-image:none;border-color:transparent;box-shadow:none;color:#fff}
+
+  /* Glass surface primitive */
+  .glass{
+    background:var(--glass);
+    backdrop-filter:blur(28px) saturate(180%);
+    -webkit-backdrop-filter:blur(28px) saturate(180%);
+    border:1px solid var(--glass-line);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(255,255,255,.03),0 12px 32px rgba(0,0,0,.30);
+  }
+
+  /* Responsive column tokens shared by header & grid */
+  @media (min-width:664px){:root{--columns:2}}
+  @media (min-width:976px){:root{--columns:3}}
+  @media (min-width:1288px){:root{--columns:4}}
+  @media (min-width:1600px){:root{--columns:5}}
+  @media (min-width:1912px){:root{--columns:6}}
+
+  /* Fixed Top Header with Straight Horizontal Boundary Line (scrolling cards clip strictly beneath) */
+  header.topbar{
+    flex:none;position:relative;z-index:8;width:100%;
+    isolation:isolate;contain:layout style paint;
+    transform:translate3d(0,0,0);backface-visibility:hidden;
+    padding-left:6px;padding-right:21px;
+    border-bottom:1px solid rgba(255,255,255,.09);
+    box-shadow:0 1px 0 rgba(8,5,20,.26);
+  }
+  header.topbar::after{
+    content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;pointer-events:none;
+    background:linear-gradient(90deg,transparent 0%,rgba(216,180,254,.24) 22%,rgba(255,255,255,.15) 50%,rgba(56,189,248,.18) 78%,transparent 100%);
+  }
+  .topbar-inner{
+    display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;
+    width:100%;
+    max-width:calc(36px + var(--columns) * 328px + (var(--columns) - 1) * 14px);
+    margin-inline:auto;
+    padding:26px 18px 14px;
+  }
+  body.is-desktop .topbar-inner{padding-top:34px}
+
+  /* Balanced Top-Left Brand Lockup (unclipped 75% ring + optical title/version hierarchy) */
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;user-select:none}
+  .brand-ring{width:34px;height:34px;flex:none;display:grid;place-items:center}
+  .brand-ring svg{width:34px;height:34px;display:block;overflow:visible}
+  .brand-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+  .brand h1{
+    font-size:19.5px;font-weight:650;letter-spacing:.3px;margin:0;line-height:1;
+    color:var(--fg);white-space:nowrap;
+  }
+  html[lang="en"] .brand h1{font-size:19.5px;letter-spacing:-.25px}
+  button.ver{
+    display:inline-flex;align-items:center;justify-content:center;gap:5px;
+    height:21px;padding:0 8.5px;border-radius:999px;
+    font-size:10.5px;font-weight:500;letter-spacing:.2px;
+    color:rgba(198,206,226,.86);
+    background:rgba(255,255,255,.065);background-image:none;
+    border:1px solid rgba(255,255,255,.125);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+    font-variant-numeric:tabular-nums;line-height:1;
+    transform:translateY(.5px);
+    cursor:pointer;
+    transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .18s ease;
+  }
+  button.ver:hover:not(:disabled){
+    background:rgba(167,139,250,.18);background-image:none;
+    border-color:rgba(216,180,254,.44);color:#fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 14px rgba(168,85,247,.22);
+  }
+  button.ver:active:not(:disabled){transform:translateY(1px)}
+  button.ver-gh{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:21px;height:21px;padding:0;border-radius:50%;
+    color:rgba(198,206,226,.86);
+    background:rgba(255,255,255,.065);background-image:none;
+    border:1px solid rgba(255,255,255,.125);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+    transform:translateY(.5px);
+    cursor:pointer;flex:none;
+    transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .18s ease,transform .12s ease;
+  }
+  button.ver-gh svg{width:12.5px;height:12.5px;display:block}
+  button.ver-gh:hover:not(:disabled){
+    background:rgba(167,139,250,.18);background-image:none;
+    border-color:rgba(216,180,254,.44);color:#fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 14px rgba(168,85,247,.22);
+  }
+  button.ver-gh:active:not(:disabled){transform:translateY(1px)}
+  button.ver.has-update{
+    background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(139,92,246,.24));
+    border-color:rgba(74,222,159,.46);color:#d1fae5;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 0 16px rgba(74,222,159,.22);
+  }
+  button.ver.has-update:hover:not(:disabled){
+    background:linear-gradient(135deg,rgba(16,185,129,.34),rgba(139,92,246,.34));
+    border-color:rgba(110,231,183,.72);color:#fff;
+  }
+  .ver-dot{
+    width:6px;height:6px;border-radius:50%;flex:none;display:none;
+    background:var(--ok2);box-shadow:0 0 8px rgba(74,222,159,.9);
+    animation:pulse 1.6s ease-in-out infinite;
+  }
+  button.ver.has-update .ver-dot{display:inline-block}
+  .ver-spin{
+    width:9px;height:9px;border-radius:50%;flex:none;display:none;
+    border:1.5px solid rgba(255,255,255,.22);border-top-color:#c4b5fd;
+    animation:spin .75s linear infinite;
+  }
+  button.ver.is-checking .ver-spin{display:inline-block}
+  .tick-badge{
+    display:inline-flex;align-items:center;gap:5px;
+    font-size:11.5px;color:#d8b4fe;
+    font-variant-numeric:tabular-nums;
+  }
+  .tick-badge:empty{display:none}
+
+  .top-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}
+  .top-actions{display:inline-flex;align-items:center;gap:10px;flex:none}
+  .stat-island{
+    display:inline-flex;align-items:center;gap:10px;
+    min-height:42px;padding:6px 16px;border-radius:16px;
+    font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums;
+    transform:translate3d(0,0,0);backface-visibility:hidden;
+  }
+  .stat-island:empty{display:none}
+  .stat-item{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .stat-k{font-size:11px;color:var(--dim)}
+  .stat-v{font-size:15px;font-weight:700;color:var(--fg)}
+  .stat-v.warn{color:var(--warn2)}
+  .stat-v.err{color:var(--bad)}
+  .stat-div{width:1px;height:17px;background:rgba(255,255,255,.14);flex:none}
+  .stat-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--ok2);box-shadow:0 0 8px rgba(74,222,159,.75)}
+  .stat-dot.warn{background:var(--warn2);box-shadow:0 0 8px rgba(251,191,36,.7)}
+  .stat-dot.err{background:var(--bad);box-shadow:0 0 8px rgba(248,113,113,.7)}
+
+  @media (max-width:740px){
+    .topbar-inner{padding:24px 16px 12px}
+    body.is-desktop .topbar-inner{padding-top:34px}
+  }
+  @media (max-width:560px){
+    .topbar-inner{gap:10px 10px}
+    .top-tools{display:contents}
+    .top-actions{margin-left:auto;order:2;gap:8px}
+    button.top-icon-btn{width:36px;height:36px;border-radius:12px}
+    .stat-island{width:100%;justify-content:space-around;order:3;min-height:36px;padding:5px 12px;border-radius:13px;flex-wrap:wrap;gap:4px 7px}
+    .brand h1{font-size:18px}
+    .brand-ring{width:28px;height:28px}
+    .brand-ring svg{width:28px;height:28px}
+  }
+  @media (max-width:420px){
+    .stat-island{padding-inline:6px;column-gap:4px}
+    .stat-item{gap:4px}
+    .stat-div{display:none}
+  }
+
+  /* Buttons */
+  button{
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05));
+    color:var(--fg);border:1px solid rgba(255,255,255,.14);border-radius:11px;
+    padding:6px 13px;font-family:inherit;font-size:13px;font-weight:500;
+    cursor:pointer;white-space:nowrap;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
+    transition:background .16s ease,border-color .16s ease,color .16s ease,transform .12s ease,box-shadow .18s ease;
+  }
+  button:hover:not(:disabled){
+    background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.08));
+    border-color:rgba(216,180,254,.36);
+  }
+  button:active:not(:disabled){transform:translateY(1px)}
+  button.top-icon-btn{
+    width:42px;height:42px;padding:0;border-radius:15px;
+    backdrop-filter:blur(22px) saturate(175%);
+    -webkit-backdrop-filter:blur(22px) saturate(175%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.20),0 8px 22px rgba(0,0,0,.26);
+    transform:translate3d(0,0,0);backface-visibility:hidden;
+  }
+  button.primary{
+    background:linear-gradient(145deg,rgba(167,139,250,.48),rgba(109,74,235,.58));
+    backdrop-filter:blur(16px) saturate(180%);
+    -webkit-backdrop-filter:blur(16px) saturate(180%);
+    border-color:rgba(233,213,255,.40);color:#fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 8px 22px rgba(124,92,255,.32);
+  }
+  button.primary:hover:not(:disabled){
+    background:linear-gradient(145deg,rgba(182,155,255,.60),rgba(124,92,255,.70));
+    border-color:rgba(243,232,255,.58);
+  }
+  button.ghost{background:transparent;border-color:transparent;box-shadow:none;color:var(--dim);padding:5px 8px}
+  button.ghost:hover:not(:disabled){background:rgba(255,255,255,.09);color:var(--fg);border-color:transparent}
+  button.icon-btn{width:28px;height:28px;padding:0;border-radius:999px}
+  button.danger-solid{background:rgba(248,113,113,.24);border-color:rgba(248,113,113,.48);color:#fecaca}
+  button.danger-solid:hover:not(:disabled){background:rgba(248,113,113,.34);border-color:rgba(248,113,113,.66)}
+  button:disabled{opacity:.42;cursor:default}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .win-btn:focus-visible{outline-offset:-3px}
+  .win-controls:not(.keyboard-nav) .win-btn:focus-visible{outline:none}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+  /* Dedicated Scroll Viewport strictly below top boundary with Frosted-Glass Right Scrollbar */
+  .scroll-viewport{
+    flex:1;min-height:0;
+    overflow-y:auto;overflow-x:hidden;
+    scrollbar-gutter:stable;
+    position:relative;isolation:isolate;contain:layout style;
+    transform:translate3d(0,0,0);
+    margin-right:6px;padding-left:6px;
+  }
+  .scroll-viewport::-webkit-scrollbar{width:15px}
+  .scroll-viewport::-webkit-scrollbar-track{
+    margin:10px 0 12px;
+    border-radius:999px;
+    background:linear-gradient(180deg,rgba(255,255,255,.055) 0%,rgba(255,255,255,.022) 50%,rgba(255,255,255,.048) 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.085),inset 0 2px 6px rgba(6,4,16,.30);
+  }
+  .scroll-viewport::-webkit-scrollbar-thumb{
+    border-radius:999px;
+    border:2.5px solid transparent;
+    background-clip:padding-box;
+    background-image:linear-gradient(180deg,rgba(255,255,255,.24) 0%,rgba(216,180,254,.15) 52%,rgba(196,181,253,.20) 100%);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),inset 0 1px 2px rgba(255,255,255,.42),inset 0 -1px 2px rgba(10,6,26,.28);
+    min-height:48px;
+  }
+  .scroll-viewport::-webkit-scrollbar-thumb:hover{
+    background-image:linear-gradient(180deg,rgba(255,255,255,.36) 0%,rgba(221,196,255,.26) 52%,rgba(196,181,253,.30) 100%);
+    box-shadow:inset 0 0 0 1px rgba(235,220,255,.44),inset 0 1px 2px rgba(255,255,255,.58),inset 0 -1px 2px rgba(10,6,26,.25);
+  }
+  .scroll-viewport::-webkit-scrollbar-thumb:active{
+    background-image:linear-gradient(180deg,rgba(233,213,255,.46) 0%,rgba(167,139,250,.34) 100%);
+    box-shadow:inset 0 0 0 1px rgba(243,232,255,.55);
+  }
+
+  /* Grid - preserves 328px standard card sizing & responsive 1-6 columns */
+  #grid{
+    --grid-cols:var(--columns);
+    display:grid;
+    grid-template-columns:repeat(var(--grid-cols),minmax(0,1fr));
+    width:100%;
+    max-width:calc(36px + var(--grid-cols) * 328px + (var(--grid-cols) - 1) * 14px);
+    margin-inline:auto;
+    gap:14px;
+    padding:16px 18px 96px;
+  }
+  @media (max-width:560px){
+    #grid{padding:14px 12px 92px}
+  }
+  #grid:has(> .card:only-child){--grid-cols:1}
+  @media (min-width:664px){#grid:has(> .card:nth-child(2):last-child){--grid-cols:2}}
+
+  /* Frosted Glass Card */
+  .card{
+    background:var(--glass);
+    backdrop-filter:blur(28px) saturate(180%);
+    -webkit-backdrop-filter:blur(28px) saturate(180%);
+    border:1px solid var(--glass-line);
+    border-radius:20px;
+    padding:14px 15px;
+    display:flex;flex-direction:column;gap:9px;
+    min-height:320px;
+    position:relative;
+    cursor:grab;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -1px 0 rgba(255,255,255,.03),0 12px 32px rgba(0,0,0,.30);
+    transition:transform .24s var(--ease),border-color .2s ease,background .2s ease,box-shadow .24s var(--ease),opacity .2s ease;
+  }
+  #grid:not(.dragging) .card:hover{
+    transform:translateY(-6px);
+    border-color:var(--hover-line);
+    background:var(--glass-hover);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 0 0 1px rgba(255,255,255,.08),
+               0 24px 52px rgba(0,0,0,.50),0 0 42px var(--hover-glow);
+  }
+  .card.state-err{border-color:rgba(248,113,113,.32)}
+  #grid:not(.dragging) .card.state-err:hover{border-color:rgba(248,113,113,.52);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 24px 52px rgba(0,0,0,.50),0 0 36px rgba(248,113,113,.16)}
+  .card.state-cfg{border-color:rgba(167,139,250,.32)}
+  .card.off{opacity:.52;border-style:dashed}
+  #grid:not(.dragging) .card.off:hover{opacity:.78;transform:translateY(-3px)}
+
+  /* Drag states: ZERO CSS transition on preview or placeholder so card never flies from (0,0)! */
+  .card.dragging{
+    opacity:1;transform:none !important;transition:none !important;
+    border:1.5px dashed var(--accent);
+    background:rgba(157,123,255,.10);
+    box-shadow:none;
+  }
+  .card.dragging>*{visibility:hidden}
+  #grid.dragging{user-select:none;cursor:grabbing}
+  .drag-preview{
+    position:fixed;z-index:18;pointer-events:none;margin:0;
+    transition:none !important;
+    will-change:transform;
+    box-shadow:0 26px 58px rgba(0,0,0,.65),0 0 0 1px rgba(216,180,254,.55),0 0 44px rgba(168,85,247,.28);
+    border-color:var(--hover-line);
+    transform-origin:center;
+    opacity:.96;
+  }
+
+  /* Card Header & Uniform Neutral Provider Logo Container (#ffffff0b) */
+  .chead{display:flex;align-items:flex-start;gap:10px}
+  .provider-icon{
+    display:grid;place-items:center;width:38px;height:38px;flex:none;
+    border-radius:11px;
+    background:#ffffff0b;
+    border:1px solid rgba(255,255,255,.09);
+    touch-action:none;
+  }
+  .provider-icon img{width:23px;height:23px;object-fit:contain;pointer-events:none}
+  .provider-icon[data-provider="codex"] img,
+  .provider-icon[data-provider="deepseek"] img,
+  .provider-icon[data-provider="grok"] img{width:25px;height:25px}
+
+  .account-text{min-width:0;flex:1}
+  .provider-title{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+  .chead h2{font-size:14.5px;margin:0;font-weight:700;white-space:nowrap;flex:none;letter-spacing:.15px}
+  .plan{
+    font-size:10.5px;font-weight:500;color:var(--fg2);
+    background:rgba(255,255,255,.075);
+    border:1px solid rgba(255,255,255,.11);
+    padding:1px 7px;border-radius:999px;min-width:0;overflow-wrap:anywhere;line-height:1.4;
+  }
+  [data-provider-card="volc"] .plan{white-space:nowrap;flex:none}
+  .account-name{font-size:11.5px;color:var(--dim);margin-top:2px;overflow-wrap:anywhere;line-height:1.35}
+  .account-name.placeholder{opacity:.72}
+
+  .chead-right{display:flex;align-items:center;gap:6px;margin-left:auto;padding-top:5px;flex:none}
+  .grip{color:var(--dim);opacity:0;transition:opacity .15s ease;display:inline-flex;pointer-events:none}
+  .card:hover .grip,.card:focus-visible .grip{opacity:.65}
+  .dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
+  .dot.ok{background:var(--ok2);box-shadow:0 0 0 3px rgba(74,222,159,.15),0 0 10px rgba(74,222,159,.6)}
+  .dot.warn{background:var(--warn2);box-shadow:0 0 0 3px rgba(251,191,36,.15),0 0 10px rgba(251,191,36,.55)}
+  .dot.err{background:var(--bad);box-shadow:0 0 0 3px rgba(248,113,113,.16)}
+  .dot.cfg{background:var(--accent);box-shadow:0 0 0 3px rgba(157,123,255,.18)}
+  .dot.load{background:#facc15;box-shadow:0 0 0 3px rgba(250,204,21,.18);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.28}}
+
+  /* Card Body */
+  .card-body{display:flex;flex-direction:column;gap:9px;flex:1}
+  .card p,.card .msg,.card .hint,.card .money,.card .wline{overflow-wrap:anywhere}
+  .wline>*{min-width:0}
+
+  .w{
+    display:flex;flex-direction:column;gap:4px;
+    padding:7px 11px 6px;border-radius:13px;
+    background:rgba(255,255,255,.048);
+    border:1px solid rgba(255,255,255,.075);
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.16);
+  }
+  .wline{display:flex;align-items:baseline;gap:5px;font-size:11px;color:var(--dim)}
+  .wline b{
+    color:var(--fg);font-size:18px;font-weight:700;letter-spacing:-.3px;
+    font-variant-numeric:tabular-nums;line-height:1.15;
+  }
+  .wline b.is-warn{color:var(--warn2)}
+  .wline b.is-zero{color:var(--bad)}
+  .wline .r{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:4px}
+  .reset-badge{
+    display:inline-flex;align-items:center;gap:4px;
+    font-size:10.5px;color:var(--fg2);
+    background:rgba(255,255,255,.075);
+    border:1px solid rgba(255,255,255,.09);
+    padding:1px 7px;border-radius:999px;
+  }
+
+  /* RIGHT-ANCHORED bar: drains FROM LEFT TO RIGHT! */
+  .bar{
+    height:6px;border-radius:999px;margin:2px 0 1px;
+    background:rgba(255,255,255,.085);
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.32);
+    overflow:hidden;
+    display:flex;justify-content:flex-end;
+  }
+  .bar i{
+    display:block;height:100%;border-radius:999px;
+    transition:width .42s var(--ease),background .3s ease;
+  }
+  .bar i.bar-ok{background:linear-gradient(90deg,var(--ok1),var(--ok2));box-shadow:0 0 10px rgba(74,222,159,.45)}
+  .bar i.bar-warn{background:linear-gradient(90deg,var(--warn1),var(--warn2));box-shadow:0 0 10px rgba(251,191,36,.45)}
+
+  .money-box{
+    padding:9px 12px;border-radius:13px;
+    background:rgba(255,255,255,.048);
+    border:1px solid rgba(255,255,255,.075);
+    box-shadow:inset 0 1px 2px rgba(0,0,0,.16);
+  }
+  .money{display:flex;align-items:baseline;gap:6px}
+  .money .v{font-size:22px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums;color:var(--fg);line-height:1.15}
+  .money .c{font-size:10.5px;font-weight:600;color:var(--fg2);background:rgba(255,255,255,.09);padding:1px 6px;border-radius:6px}
+  .hint{font-size:11px;color:var(--dim);margin-top:3px}
+
+  .rows{display:flex;flex-direction:column;gap:2px;font-size:11.5px}
+  .rows div{display:flex;gap:8px;align-items:baseline;padding:3px 2px;border-bottom:1px dashed rgba(255,255,255,.06)}
+  .rows div:last-child{border-bottom:none}
+  .rows span:first-child{color:var(--dim);flex:1;min-width:0;overflow-wrap:anywhere}
+  .rows span:last-child{max-width:65%;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:var(--fg2);font-weight:500}
+
+  .msg{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;line-height:1.5;border-radius:11px;padding:8px 10px}
+  .msg .svg-ic{margin-top:2px}
+  .msg-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:6px}
+  .msg-cta{align-self:flex-start;padding:3px 10px;font-size:11px;border-radius:999px}
+  .msg.err{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.28);color:#fca5a5}
+  .msg.cfg{background:rgba(157,123,255,.12);border:1px solid rgba(196,181,253,.28);color:#ddd6fe}
+  .msg.note{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:var(--dim)}
+
+  .skel-stack{display:flex;flex-direction:column;gap:9px}
+  .skel-box{
+    height:56px;border-radius:13px;
+    background:linear-gradient(90deg,rgba(255,255,255,.04) 25%,rgba(255,255,255,.09) 50%,rgba(255,255,255,.04) 75%);
+    background-size:200% 100%;animation:shimmer 1.4s infinite linear;
+  }
+  .skel-box.short{height:38px}
+  @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+  /* Card Footer */
+  .foot{
+    margin-top:auto;padding-top:8px;
+    border-top:1px solid rgba(255,255,255,.075);
+    font-size:11px;color:var(--dim);
+    display:flex;flex-wrap:nowrap;gap:5px;align-items:center;
+  }
+  .foot .updated-at{font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .foot button{
+    height:26px;padding:0 9px;gap:4px;font-size:11px;border-radius:999px;flex:none;
+    background:rgba(255,255,255,.075);border:1px solid rgba(255,255,255,.11);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .foot button:hover:not(:disabled){background:rgba(255,255,255,.14);border-color:rgba(216,180,254,.36)}
+  .foot button.icon-btn{width:26px;padding:0;color:var(--fg2)}
+
+  /* Empty State */
+  .empty{
+    grid-column:1/-1;display:grid;place-items:center;align-content:center;gap:12px;
+    min-height:280px;padding:30px 20px;text-align:center;
+    border:1px dashed rgba(216,180,254,.24);border-radius:20px;
+    background:rgba(255,255,255,.035);backdrop-filter:blur(20px);color:var(--dim);
+  }
+  .empty-icon{
+    width:52px;height:52px;border-radius:50%;display:grid;place-items:center;
+    background:rgba(255,255,255,.08);color:var(--fg);border:1px solid rgba(255,255,255,.20);
+  }
+  .empty h2{font-size:17px;color:var(--fg);margin:0}
+
+  /* Translucent Dimensional Frosted-Glass Circular '+' Button (compositor-isolated to prevent backdrop glitch) */
+  #add{
+    position:fixed;right:30px;bottom:24px;z-index:12;
+    width:56px;height:56px;padding:0;border-radius:50%;
+    color:rgba(244,242,255,.86);
+    background:
+      radial-gradient(110% 90% at 30% 14%, rgba(255,255,255,.17) 0%, rgba(255,255,255,.04) 44%, transparent 68%),
+      linear-gradient(165deg, rgba(255,255,255,.09) 0%, rgba(255,255,255,.025) 55%, rgba(255,255,255,.06) 100%);
+    backdrop-filter:blur(26px) saturate(185%);
+    -webkit-backdrop-filter:blur(26px) saturate(185%);
+    border:1px solid rgba(255,255,255,.22);
+    box-shadow:
+      inset 0 1.5px 1px rgba(255,255,255,.42),
+      inset 0 -3px 6px rgba(8,5,20,.38),
+      inset 0 0 0 1px rgba(255,255,255,.04),
+      0 14px 32px rgba(0,0,0,.46),
+      0 4px 12px rgba(0,0,0,.28),
+      0 0 22px rgba(168,85,247,.12);
+    transform:translate3d(0,0,0);
+    backface-visibility:hidden;
+    will-change:transform;
+    contain:layout style;
+    transition:transform .24s var(--ease),background .22s ease,border-color .22s ease,box-shadow .24s var(--ease);
+  }
+  #add svg{
+    filter:drop-shadow(0 1px 2px rgba(8,5,20,.50)) drop-shadow(0 0 6px rgba(235,225,255,.28));
+    transition:transform .26s var(--ease),opacity .2s ease;
+  }
+  #add:hover{
+    transform:translate3d(0,-3px,0) scale(1.045);
+    color:rgba(255,255,255,.95);
+    background:
+      radial-gradient(110% 90% at 30% 14%, rgba(255,255,255,.26) 0%, rgba(255,255,255,.06) 46%, transparent 70%),
+      linear-gradient(165deg, rgba(255,255,255,.14) 0%, rgba(255,255,255,.045) 55%, rgba(255,255,255,.09) 100%);
+    border-color:rgba(230,210,255,.46);
+    box-shadow:
+      inset 0 1.5px 1.5px rgba(255,255,255,.56),
+      inset 0 -3px 6px rgba(8,5,20,.34),
+      0 18px 40px rgba(0,0,0,.54),
+      0 5px 14px rgba(0,0,0,.32),
+      0 0 32px rgba(168,85,247,.24);
+  }
+  #add:hover svg{transform:rotate(90deg)}
+  #add:active{
+    transform:translate3d(0,0,0) scale(.95);
+    box-shadow:inset 0 2px 6px rgba(8,5,20,.42),0 8px 20px rgba(0,0,0,.42);
+  }
+
+  /* =========================================================================
+     Translucent Frosted-Glass Modals & Floating Sidebar Sheet (Slow Smooth Motion)
+     ========================================================================= */
+  dialog{
+    border:1px solid rgba(235,222,255,.22);
+    border-radius:22px;
+    background:
+      radial-gradient(120% 65% at 15% 0%, rgba(167,139,250,.18), transparent 60%),
+      radial-gradient(90% 55% at 95% 100%, rgba(56,189,248,.10), transparent 60%),
+      linear-gradient(165deg, rgba(28,22,50,.66) 0%, rgba(16,13,30,.58) 55%, rgba(22,17,40,.64) 100%);
+    backdrop-filter:blur(40px) saturate(195%);
+    -webkit-backdrop-filter:blur(40px) saturate(195%);
+    color:var(--fg);padding:22px;
+    width:min(476px,calc(100% - 28px));max-height:calc(100% - 28px);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.26),
+      inset 0 -1px 0 rgba(255,255,255,.04),
+      0 32px 84px rgba(0,0,0,.64),
+      0 0 50px rgba(139,92,246,.16);
+    overflow-y:auto;
+  }
+  dialog::backdrop{
+    background:rgba(6,4,14,.52);
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+  }
+  dialog[open]{animation:modalIn .38s var(--ease-modal) forwards}
+  dialog[open]::backdrop{animation:backdropIn .34s ease forwards}
+  dialog.closing{animation:modalOut .30s var(--ease-out-soft) forwards !important;pointer-events:none}
+  dialog.closing::backdrop{animation:backdropOut .28s ease forwards !important}
+
+  @keyframes modalIn{
+    from{opacity:0;transform:translateY(18px) scale(.96)}
+    to{opacity:1;transform:translateY(0) scale(1)}
+  }
+  @keyframes modalOut{
+    from{opacity:1;transform:translateY(0) scale(1)}
+    to{opacity:0;transform:translateY(14px) scale(.965)}
+  }
+  @keyframes backdropIn{from{opacity:0}to{opacity:1}}
+  @keyframes backdropOut{from{opacity:1}to{opacity:0}}
+
+  /* Floating Frosted-Glass Settings Sidebar */
+  #sheet{
+    margin:14px 14px 14px auto;
+    height:calc(100% - 28px);max-height:calc(100% - 28px);
+    width:min(392px,calc(100% - 28px));
+    border-radius:22px;
+    display:flex;flex-direction:column;
+  }
+  #sheet:not([open]){display:none}
+  #sheet[open]{animation:sheetIn .42s var(--ease-modal) forwards}
+  #sheet.closing{animation:sheetOut .32s var(--ease-out-soft) forwards !important}
+  @keyframes sheetIn{
+    from{opacity:0;transform:translateX(56px) scale(.985)}
+    to{opacity:1;transform:translateX(0) scale(1)}
+  }
+  @keyframes sheetOut{
+    from{opacity:1;transform:translateX(0) scale(1)}
+    to{opacity:0;transform:translateX(48px) scale(.985)}
+  }
+
+  #history-dialog{width:min(600px,calc(100% - 28px))}
+
+  .dialog-head{
+    display:flex;justify-content:space-between;align-items:center;gap:10px;
+    margin-bottom:16px;padding-bottom:12px;
+    border-bottom:1px solid rgba(255,255,255,.09);
+  }
+  .dialog-head h2{margin:0;font-size:16px;font-weight:700;display:flex;align-items:center;gap:9px;min-width:0}
+  .dialog-head .provider-icon{width:30px;height:30px;border-radius:9px}
+  .dialog-head .provider-icon img{width:18px;height:18px}
+  .dialog-close{
+    width:30px;height:30px;padding:0;border-radius:50%;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);
+    color:var(--fg2);
+  }
+  .dialog-close:hover:not(:disabled){background:rgba(255,255,255,.15);border-color:rgba(230,210,255,.36);color:#fff}
+
+  .glass-section{
+    display:grid;gap:10px;padding:12px;border-radius:16px;
+    background:rgba(255,255,255,.04);
+    border:1px solid rgba(255,255,255,.08);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  .section-label{font-size:11px;font-weight:600;letter-spacing:.4px;color:var(--dim);padding-left:2px}
+  .preset-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .preset-btn{
+    height:26px;padding:0 10px;font-size:11.5px;border-radius:999px;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11);color:var(--fg2);
+  }
+  .preset-btn.active,.preset-btn:hover:not(:disabled){
+    background:rgba(167,139,250,.24);border-color:rgba(216,180,254,.44);color:#fff;
+  }
+
+  .form-fields{display:grid;gap:13px}
+  .form-field{display:grid;gap:6px;font-size:12.5px;color:var(--fg2);font-weight:500}
+  .input-wrap{position:relative;display:flex;align-items:center}
+  .form-field input{
+    width:100%;background:rgba(8,6,18,.42);border:1px solid rgba(255,255,255,.13);
+    color:var(--fg);border-radius:12px;padding:9px 12px;font:inherit;font-weight:400;
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.28);
+    transition:border-color .16s ease,box-shadow .16s ease,background .16s ease;
+  }
+  .input-wrap input{padding-right:38px}
+  .input-eye{
+    position:absolute;right:5px;width:28px;height:28px;padding:0;
+    background:transparent;border:none;box-shadow:none;color:var(--dim);border-radius:8px;
+  }
+  .input-eye:hover:not(:disabled){background:rgba(255,255,255,.10);color:var(--fg)}
+  .form-field input:focus{
+    outline:none;background:rgba(10,8,24,.58);border-color:rgba(196,181,253,.55);
+    box-shadow:0 0 0 3px rgba(167,139,250,.22);
+  }
+
+  .widget-themes{display:flex;gap:5px;flex-wrap:wrap}
+  .widget-themes label{position:relative;cursor:pointer}
+  .widget-themes input{position:absolute;opacity:0;width:1px;height:1px}
+  .widget-themes span{display:flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid transparent;border-radius:12px;font-size:13px;color:#c2c2da}
+  .widget-themes input:checked+span{background:#a899ff35;border-color:#c2bafa88;color:white}
+  .widget-themes input:focus-visible+span{outline:2px solid white}
+  .widget-themes span:before{content:"";width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#191c23 49%,transparent 52%),conic-gradient(#63c08c 72%,#252634 0)}
+  .widget-themes [value=porcelain]+span:before{background:radial-gradient(circle,#fff 38%,#3567c3 40% 50%,#fff 52% 56%,#008474 58% 69%,white 70%);box-shadow:0 0 0 1px white}
+  .widget-themes [value=flight]+span:before{background:radial-gradient(circle,#191c23 48%,transparent 50%),repeating-conic-gradient(#b3ee88 0 11deg,#141619 11deg 18deg)}
+  .switch-row{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 12px;border-radius:13px;
+    background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
+    cursor:pointer;transition:border-color .16s ease,background .16s ease;
+  }
+  .switch-row:hover{border-color:rgba(216,180,254,.30);background:rgba(255,255,255,.075)}
+  .switch-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .switch-title{font-size:13px;font-weight:500;color:var(--fg)}
+  .switch-desc{font-size:11px;color:var(--dim)}
+  .switch{
+    appearance:none;-webkit-appearance:none;
+    width:40px;height:22px;border-radius:999px;flex:none;
+    background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);
+    position:relative;cursor:pointer;margin:0;
+    transition:background .2s ease,border-color .2s ease,box-shadow .2s ease;
+  }
+  .switch::after{
+    content:"";position:absolute;top:2px;left:2px;
+    width:16px;height:16px;border-radius:50%;background:#f4f3fa;
+    box-shadow:0 1px 4px rgba(0,0,0,.40);
+    transition:transform .22s var(--ease);
+  }
+  .switch:checked{
+    background:linear-gradient(135deg,rgba(167,139,250,.85),rgba(124,92,255,.92));
+    border-color:rgba(233,213,255,.45);
+    box-shadow:0 0 12px rgba(139,92,246,.38);
+  }
+  .switch:checked::after{transform:translateX(18px)}
+
+  .actions{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:16px}
+  .actions .danger-slot{margin-right:auto;display:flex;align-items:center;gap:6px}
+  .actions .danger{color:#fca5a5;border-color:rgba(248,113,113,.28);background:rgba(248,113,113,.10)}
+  .actions .danger:hover:not(:disabled){background:rgba(248,113,113,.20);border-color:rgba(248,113,113,.46)}
+
+  .login-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  [data-cancel-login][hidden]{display:none}
+  .official-link{color:#c4b5fd;text-decoration:none;display:inline-flex;align-items:center;gap:4px;font-weight:500}
+  .official-link:hover{text-decoration:underline}
+  .credential-fields{display:grid;gap:12px;margin-top:10px}
+  details.disclosure{border:1px solid rgba(255,255,255,.10);border-radius:13px;padding:10px 12px;background:rgba(255,255,255,.035)}
+  details.disclosure summary{cursor:pointer;font-size:13px;color:var(--fg2);font-weight:500;list-style:none;display:flex;align-items:center;justify-content:space-between}
+  details.disclosure summary::-webkit-details-marker{display:none}
+  .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+  @media (max-width:420px){.options{grid-template-columns:1fr}}
+  .provider-option{
+    min-height:62px;text-align:left;justify-content:flex-start;
+    padding:10px 12px;border-radius:15px;gap:11px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.10);
+    transition:transform .18s var(--ease),background .16s ease,border-color .16s ease,box-shadow .18s ease;
+  }
+  .provider-option:hover:not(:disabled){
+    transform:translateY(-2px);
+    background:rgba(167,139,250,.15);border-color:rgba(216,180,254,.42);
+    box-shadow:0 10px 24px rgba(0,0,0,.32);
+  }
+  .provider-option-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .provider-option-name{font-size:13.5px;font-weight:600;color:var(--fg)}
+  .provider-option-kind{font-size:11px;color:var(--dim)}
+
+  .small{font-size:12px;color:var(--dim);line-height:1.55;margin:0}
+  .error{font-size:12px;color:#fca5a5;margin:0}
+  .error:empty{display:none}
+
+  .sheet-shortcuts{margin-top:auto;padding-top:14px}
+  .shortcut-list{display:flex;flex-wrap:wrap;gap:8px 12px;font-size:11.5px;color:var(--dim)}
+  .shortcut-item{display:inline-flex;align-items:center;gap:5px}
+  kbd{
+    font-family:inherit;font-size:10.5px;font-weight:600;color:var(--fg2);
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);
+    border-radius:6px;padding:1px 6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12);
+  }
+
+  /* History Chart Modal */
+  .chart-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .seg{
+    display:inline-flex;padding:3px;border-radius:999px;
+    background:rgba(8,6,18,.45);border:1px solid rgba(255,255,255,.11);
+  }
+  .seg button{padding:4px 12px;font-size:11.5px;border:none;background:transparent;box-shadow:none;color:var(--dim);border-radius:999px}
+  .seg button.active{
+    background:rgba(167,139,250,.28);color:#fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  .chart-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--fg2)}
+  .legend-item{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+  .legend-swatch{width:8px;height:8px;border-radius:50%}
+  .chart-wrap{
+    position:relative;border-radius:16px;
+    background:rgba(8,6,18,.42);
+    border:1px solid rgba(255,255,255,.10);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.28);
+    padding:14px 12px 10px;min-height:220px;
+    display:grid;place-items:center;
+  }
+  .chart-svg{width:100%;height:208px;display:block;overflow:visible}
+  .chart-tip{
+    position:absolute;pointer-events:none;z-index:3;
+    background:rgba(24,18,44,.82);
+    backdrop-filter:blur(18px) saturate(180%);
+    -webkit-backdrop-filter:blur(18px) saturate(180%);
+    border:1px solid rgba(226,210,255,.28);border-radius:11px;
+    padding:7px 11px;font-size:11.5px;color:var(--fg);
+    box-shadow:0 12px 28px rgba(0,0,0,.55);white-space:nowrap;
+    opacity:0;transition:opacity .14s ease;font-variant-numeric:tabular-nums;
+  }
+
+  .boot-spinner{
+    width:38px;height:38px;border-radius:50%;
+    border:3px solid rgba(255,255,255,.11);
+    border-top-color:#5fd39a;
+    border-right-color:#a78bfa;
+    animation:spin .85s cubic-bezier(.5,.15,.5,.85) infinite;
+    box-shadow:0 0 14px rgba(167,139,250,.22);
+  }
+
+  /* Language Segmented Selector in Settings */
+  .lang-seg{
+    display:grid;grid-template-columns:1fr 1fr;gap:4px;
+    padding:4px;border-radius:13px;
+    background:rgba(8,6,18,.42);border:1px solid rgba(255,255,255,.10);
+  }
+  .lang-seg button{
+    height:32px;padding:0 10px;border-radius:9px;
+    font-size:12.5px;font-weight:500;
+    background:transparent;border:1px solid transparent;box-shadow:none;
+    color:var(--dim);
+  }
+  .lang-seg button:hover:not(:disabled){color:var(--fg);background:rgba(255,255,255,.06);border-color:transparent}
+  .lang-seg button.active{
+    background:linear-gradient(145deg,rgba(167,139,250,.32),rgba(124,92,255,.36));
+    border-color:rgba(226,210,255,.34);color:#fff;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 4px 12px rgba(0,0,0,.24);
+  }
+
+  /* Inline instant-save micro badge in Settings header */
+  .saved-pill{
+    display:inline-flex;align-items:center;gap:4px;
+    font-size:11px;font-weight:500;color:#6ee7b7;
+    padding:2px 8px;border-radius:999px;
+    background:rgba(16,185,129,.14);border:1px solid rgba(74,222,159,.28);
+    opacity:0;transform:translateY(2px);
+    transition:opacity .18s ease,transform .18s var(--ease);
+    pointer-events:none;
+  }
+  .saved-pill.show{opacity:1;transform:translateY(0)}
+
+  /* Update Dialog */
+  #update-dialog{width:min(460px,calc(100% - 28px))}
+  .upd-hero{
+    display:flex;align-items:center;gap:12px;
+    padding:12px 14px;border-radius:15px;
+    background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);
+  }
+  .upd-badge{
+    width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;
+    background:linear-gradient(145deg,rgba(95,211,154,.18),rgba(167,139,250,.22));
+    border:1px solid rgba(255,255,255,.15);color:#6ee7b7;
+  }
+  .upd-ver-line{font-size:14.5px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums}
+  .upd-sub{font-size:11.5px;color:var(--dim);margin-top:2px}
+  .upd-notes{
+    max-height:170px;overflow-y:auto;
+    padding:10px 12px;border-radius:13px;
+    background:rgba(8,6,18,.42);border:1px solid rgba(255,255,255,.09);
+    font-size:12px;line-height:1.55;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;
+  }
+  .upd-prog-wrap{display:grid;gap:6px;padding:10px 12px;border-radius:13px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
+  .upd-prog-head{display:flex;justify-content:space-between;font-size:12px;color:var(--fg2);font-variant-numeric:tabular-nums}
+  .upd-prog-track{height:7px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden}
+  .upd-prog-fill{
+    height:100%;border-radius:999px;width:0;
+    background:linear-gradient(90deg,var(--ok1),var(--ok2),#a78bfa);
+    box-shadow:0 0 12px rgba(74,222,159,.45);
+    transition:width .2s ease;
+  }
+
+  /* Toast */
+  #toast{
+    position:fixed;z-index:30;bottom:24px;left:50%;
+    transform:translateX(-50%) translateY(16px);
+    display:inline-flex;align-items:center;gap:7px;
+    background:rgba(24,18,44,.78);
+    backdrop-filter:blur(26px) saturate(190%);
+    -webkit-backdrop-filter:blur(26px) saturate(190%);
+    border:1px solid rgba(226,210,255,.28);
+    color:var(--fg);padding:8px 16px;border-radius:999px;
+    font-size:12.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 36px rgba(0,0,0,.55);
+    opacity:0;transition:opacity .24s ease,transform .26s var(--ease);pointer-events:none;
+    max-width:calc(100vw - 148px);
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{
+      animation-duration:.01ms !important;
+      animation-iteration-count:1 !important;
+      transition-duration:.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="ambient-bg" aria-hidden="true">
+  <div class="ambient-grain"></div>
+</div>
+<div class="window-edge-frame" aria-hidden="true"></div>
+
+<!-- Native Win32 Frameless Resize Strips (active in desktop app only) -->
+<div class="resize-edge edge-n" data-edge="n"></div>
+<div class="resize-edge edge-s" data-edge="s"></div>
+<div class="resize-edge edge-w" data-edge="w"></div>
+<div class="resize-edge edge-e" data-edge="e"></div>
+<div class="resize-edge edge-nw" data-edge="nw"></div>
+<div class="resize-edge edge-ne" data-edge="ne"></div>
+<div class="resize-edge edge-sw" data-edge="sw"></div>
+<div class="resize-edge edge-se" data-edge="se"></div>
+
+<!-- Seamless Frameless Window Controls -->
+<div class="win-controls" aria-label="窗口控制">
+  <button type="button" class="win-btn" id="win-min" aria-label="最小化" title="最小化">
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+  </button>
+  <button type="button" class="win-btn" id="win-max" aria-label="最大化或还原" title="最大化">
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>
+  </button>
+  <button type="button" class="win-btn win-close" id="win-close" aria-label="最小化到托盘" title="关闭到托盘">
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg>
+  </button>
+</div>
+
+<!-- Fixed Frameless Header above Straight Boundary -->
+<header class="topbar pywebview-drag-region" id="topbar">
+  <div class="topbar-inner">
+    <div class="brand pywebview-drag-region">
+      <span class="brand-ring" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="34" height="34" fill="none">
+          <circle cx="20" cy="20" r="13.2" stroke="rgba(255,255,255,.15)" stroke-width="4.5"/>
+          <path d="M20 6.8A13.2 13.2 0 1 1 6.8 20" stroke="#5fd39a" stroke-width="4.5" stroke-linecap="round" style="filter:drop-shadow(0 0 4.5px rgba(95,211,154,.46))"/>
+        </svg>
+      </span>
+      <div class="brand-row">
+        <h1 id="brand-title">额度看板</h1>
+        <button type="button" class="ver" id="ver-btn" title="点击检查更新" aria-label="检查更新">
+          <span class="ver-dot" aria-hidden="true"></span>
+          <span class="ver-spin" aria-hidden="true"></span>
+          <span id="ver-label">v1.2.3</span>
+        </button>
+        <button type="button" class="ver-gh" id="github-btn" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.27-.01-1.18-.02-2.14-3.2.69-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+        </button>
+        <span class="tick-badge" id="tick" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="top-tools" id="top-tools">
+      <div class="stat-island glass" id="summary"></div>
+      <div class="top-actions">
+        <button type="button" class="top-icon-btn" id="refresh" aria-label="刷新全部账号" title="刷新全部 (R)">
+          <svg class="svg-ic" id="refresh-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button type="button" class="top-icon-btn" id="gear" aria-label="系统设置" title="系统设置">
+          <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="scroll-viewport" id="scroll-viewport">
+  <main id="grid" aria-label="账号卡片" aria-busy="true">
+    <div class="card" aria-hidden="true"><div class="skel-stack"><div class="skel-box"></div><div class="skel-box short"></div></div></div>
+  </main>
+</div>
+
+<button type="button" id="add" aria-label="添加账号 (N)" title="添加账号 (N)">
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+    <path d="M12 5v14M5 12h14"/>
+  </svg>
+</button>
+
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <div class="dialog-head">
+    <h2 id="account-title"></h2>
+    <button type="button" class="dialog-close" data-close aria-label="关闭弹窗" title="关闭 (Esc)">
+      <svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+  <div id="account-content"></div>
+</dialog>
+
+<dialog id="history-dialog" aria-labelledby="history-title">
+  <div class="dialog-head">
+    <h2 id="history-title">用量趋势</h2>
+    <button type="button" class="dialog-close" data-close aria-label="关闭趋势图" title="关闭 (Esc)">
+      <svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+  <div id="history-content"></div>
+</dialog>
+
+<dialog id="update-dialog" aria-labelledby="update-title">
+  <div class="dialog-head">
+    <h2 id="update-title">检查更新</h2>
+    <button type="button" class="dialog-close" data-close aria-label="关闭" title="关闭 (Esc)">
+      <svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+  <div id="update-content"></div>
+</dialog>
+
+<dialog id="sheet" aria-labelledby="settings-title">
+  <div class="dialog-head">
+    <h2><span id="settings-title">系统设置</span><span class="saved-pill" id="settings-saved" aria-live="polite">已自动保存</span></h2>
+    <button type="button" class="dialog-close" data-close aria-label="关闭设置" title="关闭 (Esc)">
+      <svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+        <path d="M18 6 6 18M6 6l12 12"/>
+      </svg>
+    </button>
+  </div>
+  <form id="settings-form" style="display:flex;flex-direction:column;gap:14px;flex:1">
+    <div class="glass-section">
+      <div class="section-label" id="sec-lang-label">界面语言</div>
+      <div class="lang-seg" id="lang-seg" role="group" aria-label="界面语言">
+        <button type="button" data-lang="zh" class="active">简体中文</button>
+        <button type="button" data-lang="en">English</button>
+      </div>
+    </div>
+
+    <div class="glass-section">
+      <div class="section-label" id="sec-startup-label">启动与桌面</div>
+      <label class="switch-row">
+        <span class="switch-meta">
+          <span class="switch-title" id="sw-autostart-title">开机自动启动</span>
+          <span class="switch-desc" id="sw-autostart-desc">随系统登录静默启动，仅驻留托盘不弹窗</span>
+        </span>
+        <input class="switch" type="checkbox" name="autostart">
+      </label>
+      <label class="switch-row">
+        <span class="switch-meta">
+          <span class="switch-title" id="sw-widget-title">显示桌面挂件</span>
+          <span class="switch-desc" id="sw-widget-desc">在屏幕右侧边缘显示可拖动的双环用量图标</span>
+        </span>
+        <input class="switch" type="checkbox" name="widget">
+      </label>
+      <div class="switch-row" style="flex-wrap:wrap" role="radiogroup" aria-labelledby="theme-title">
+        <span class="switch-title" id="theme-title">轮盘与浮窗</span>
+        <div class="widget-themes">
+          <label><input type="radio" name="widget_theme" value="classic"><span>经典</span></label>
+          <label><input type="radio" name="widget_theme" value="porcelain"><span>云瓷</span></label>
+          <label><input type="radio" name="widget_theme" value="flight"><span>夜航仪表</span></label>
+        </div>
+      </div>
+      <label class="switch-row">
+        <span class="switch-meta">
+          <span class="switch-title" id="sw-autoupdate-title">启动时自动检查更新</span>
+          <span class="switch-desc" id="sw-autoupdate-desc">每次开启软件时自动检查 GitHub 新版本</span>
+        </span>
+        <input class="switch" type="checkbox" name="auto_update" checked>
+      </label>
+    </div>
+
+    <div class="glass-section">
+      <div class="section-label" id="sec-refresh-label">刷新策略</div>
+      <label class="form-field"><span id="lbl-minutes">自动刷新间隔（分钟）</span>
+        <input type="number" name="minutes" min="1" max="60" required>
+      </label>
+      <div class="preset-row" id="minute-presets" role="group" aria-label="常用刷新间隔">
+        <button type="button" class="preset-btn" data-min="1">1 分钟</button>
+        <button type="button" class="preset-btn" data-min="3">3 分钟</button>
+        <button type="button" class="preset-btn" data-min="5">5 分钟</button>
+        <button type="button" class="preset-btn" data-min="10">10 分钟</button>
+        <button type="button" class="preset-btn" data-min="15">15 分钟</button>
+      </div>
+    </div>
+
+    <p class="error" id="settings-error" role="alert"></p>
+
+    <div class="sheet-shortcuts">
+      <div class="glass-section" style="gap:8px">
+        <div class="section-label" id="sec-shortcuts-label">快捷操作</div>
+        <div class="shortcut-list" id="shortcut-list">
+          <span class="shortcut-item"><kbd>R</kbd> 刷新全部</span>
+          <span class="shortcut-item"><kbd>N</kbd> 添加账号</span>
+          <span class="shortcut-item"><kbd>←</kbd><kbd>→</kbd> 聚焦卡片排序</span>
+          <span class="shortcut-item"><kbd>Esc</kbd> 关闭浮窗</span>
+        </div>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div class="sr-only" id="sort-status" aria-live="polite"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const scroller = $("#scroll-viewport"), grid = $("#grid"), dialog = $("#account-dialog"), historyDialog = $("#history-dialog"), updateDialog = $("#update-dialog"), sheet = $("#sheet");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const logins = new Map();
+let STATE = null, loadingState = false, rendered = "", savingOrder = false, drag = null;
+let lastReflowCols = 0, lastCardRects = new Map(), reflowAnimating = false;
+let LANG = "zh", UPDATE_INFO = null, updatePollTimer = 0;
+
+const I18N = {
+  zh: {
+    appName: "额度看板",
+    winControls: "窗口控制", winMin: "最小化", winMax: "最大化", winRestore: "还原", winClose: "关闭到托盘",
+    refreshAllTitle: "刷新全部 (R)", refreshAllAria: "刷新全部账号",
+    settingsTitle: "系统设置", addTitle: "添加账号 (N)", gridAria: "账号卡片", closeDialog: "关闭 (Esc)",
+    refreshingN: n => `· 刷新中 ${n} 项`,
+    statOk: "运行正常", statLow: "低额度", statErr: "待处理", statPaused: "已暂停",
+    resetDone: "已重置", noDataYet: "还没取到数据",
+    agoSec: n => `${n} 秒前更新`, agoMin: n => `${n} 分钟前更新`, agoHr: n => `${n} 小时前更新`,
+    leftDH: (d, h) => `${d}天${h}小时`, leftHM: (h, m) => `${h}小时${m}分`, leftMS: (m, s) => `${m}分${s}秒`,
+    statusPaused: "已暂停", statusLoad: "正在刷新", statusWait: "等待查询", statusCfg: "待配置",
+    statusErr: "查询异常", statusLow: "低额度提醒", statusOk: "运行正常",
+    pausedMsg: "此账号已暂停自动刷新", pausedCta: "启用或修改",
+    fetchingAria: "正在获取额度", waitingMsg: "等待查询额度…",
+    cfgFallback: "请配置账号", cfgCta: "立即配置",
+    remaining: "剩余", usedPct: v => `已用 ${v}%`,
+    cardAria: (t, p, n, s) => `${t} ${p} ${n}，${s}，方向键可调整顺序`,
+    usernamePlaceholder: "用户名待填写", gripTitle: "拖动卡片排序",
+    refreshingShort: "刷新中…", historyTitle: "查看 72 小时用量趋势", historyAria: "查看用量趋势",
+    editBtn: "编辑", refreshBtn: "刷新", refreshNow: "立即刷新",
+    emptyTitle: "还没有添加账号",
+    emptyDesc: "添加模型提供商账号后，这里会实时展示订阅额度、余额与重置倒计时。",
+    emptyCta: "添加第一个账号",
+    opFailed: "操作失败，请重试",
+    chooseProvider: "选择提供商",
+    editCfgTitle: t => `编辑配置 · ${t}`, addAccTitle: t => `添加 ${t} 账号`,
+    keepCredPlaceholder: "留空保留现有凭据", toggleSecret: l => `显示或隐藏${l}`, showHide: "显示/隐藏",
+    labelUsername: "用户名", phDeepseekUser: "填写要显示的用户名", phAutoUser: "留空时自动识别",
+    reloginBtn: "重新登录 / 更换账号", bailianConsole: "百炼控制台",
+    changeCredSummary: "更换账号凭据", labelRegion: "地域",
+    swAccTitle: "自动刷新此账号", swAccDesc: "关闭后卡片保持置灰并暂停轮询",
+    removeCard: "移除卡片", confirmRemove: "确认移除？", cancel: "取消", back: "返回",
+    save: "保存", addAndLogin: "添加并登录", addAndQuery: "添加并查询",
+    toastSaved: "配置已保存", toastAdded: "已添加，正在查询额度",
+    toastRemoved: "已移除卡片",
+    loginOpen: "请在打开的窗口中完成授权", loginDone: "授权完成，正在查询额度", loginFail: "登录未完成，可以重新登录", loginCancel: "取消登录",
+    trendPrefix: "用量趋势 · ", timeRangeAria: "时间范围",
+    h24: "24 小时", h72: "72 小时",
+    trendEmpty: "暂无足够的历史快照，自动刷新两次后即可查看剩余额度变化趋势。",
+    trendNote: "曲线展示各时间窗口的「剩余额度百分比」，金色虚线为 25% 低额度警戒线。",
+    secLang: "界面语言", secStartup: "启动与桌面",
+    swAutostartTitle: "开机自动启动", swAutostartDesc: "随系统登录静默启动，仅驻留托盘不弹窗",
+    swWidgetTitle: "显示桌面挂件", swWidgetDesc: "在屏幕右侧边缘显示可拖动的双环用量图标",
+    swAutoUpdateTitle: "启动时自动检查更新", swAutoUpdateDesc: "每次开启软件时自动检查 GitHub 新版本",
+    secRefresh: "刷新策略", lblMinutes: "自动刷新间隔（分钟）",
+    minPreset: m => `${m} 分钟`, settingsSavedPill: "已生效",
+    verCheckTitle: "点击检查更新", verUpdateLabel: v => `可更新 v${v}`, verChecking: "检查中…",
+    githubRepoTitle: "打开 GitHub 仓库",
+    updDialogTitle: "软件更新", updChecking: "正在检查 GitHub 最新版本…",
+    updUpToDate: v => `当前已是最新版本 (v${v})`, updUpToDateSub: "已与 GitHub Release 同步，无需更新。",
+    updAvailTitle: (cur, lat) => `发现新版本 v${lat}`, updAvailSub: (cur, size) => `当前版本 v${cur}${size ? " · 安装包 " + size : ""}`,
+    updNoNotes: "本次更新包含体验优化与问题修复。",
+    updInstallBtn: "下载并安装", updRecheckBtn: "重新检查",
+    updDownloading: "正在下载更新包…", updExtracting: "正在校验并解压安装文件…",
+    updInstalling: "下载完成，正在自动关闭并重启安装新版本…",
+    updDevHint: "当前为源码运行模式，自动覆盖仅在打包版 exe 中可用，请前往 GitHub 下载。",
+    updUnverified: "此版本没有可验证的 Windows 安装包，暂无法自动安装。",
+    secShortcuts: "快捷操作",
+    shortcutsHtml: '<span class="shortcut-item"><kbd>R</kbd> 刷新全部</span><span class="shortcut-item"><kbd>N</kbd> 添加账号</span><span class="shortcut-item"><kbd>←</kbd><kbd>→</kbd> 聚焦卡片排序</span><span class="shortcut-item"><kbd>Esc</kbd> 关闭浮窗</span>',
+    orderStatus: "卡片顺序已保存",
+    providers: { codex: "Codex", grok: "Grok", gemini: "Gemini", deepseek: "DeepSeek", volc: "火山引擎", aliyun: "阿里百炼" },
+    fields: {
+      codex: { kind: "ChatGPT OAuth 登录", login: "通过 Codex CLI 登录 ChatGPT 账号。" },
+      grok: { kind: "xAI 网页授权登录", login: "点击后将在浏览器打开 xAI 官方授权页完成登录（无需额外安装 CLI）。" },
+      gemini: { kind: "Google OAuth 登录", login: "通过 Antigravity CLI 1.5.22 或更新版本登录 Google 账号。" },
+      deepseek: { kind: "API Key 凭据", keys: [["deepseek_api_key", "API Key"]],
+        accountLink: ["https://platform.deepseek.com/", "DeepSeek 开放平台", "登录后在个人资料查看邮箱或手机号。"] },
+      volc: { kind: "AccessKey 凭据", keys: [["volc_ak", "AccessKey ID"], ["volc_sk", "SecretAccessKey"]],
+        accountLink: ["https://console.volcengine.com/", "火山引擎控制台", "主账号可在「账号管理 → 基本信息」查看账号名或注册邮箱。"] },
+      aliyun: { kind: "百炼控制台授权", login: "通过百炼 CLI（bl）网页授权，读取 Token Plan、Coding Plan 和免费额度。",
+        accountLink: ["https://myaccount.console.aliyun.com/", "阿里云账号中心", "在「概览」查看登录名或安全邮箱。"],
+        usageLink: "https://bailian.console.aliyun.com/" },
+    },
+  },
+  en: {
+    appName: "QuotaBoard",
+    winControls: "Window controls", winMin: "Minimize", winMax: "Maximize", winRestore: "Restore", winClose: "Minimize to Tray",
+    refreshAllTitle: "Refresh All (R)", refreshAllAria: "Refresh all accounts",
+    settingsTitle: "Settings", addTitle: "Add Account (N)", gridAria: "Account cards", closeDialog: "Close (Esc)",
+    refreshingN: n => `· Refreshing ${n}`,
+    statOk: "Healthy", statLow: "Low Quota", statErr: "Attention", statPaused: "Paused",
+    resetDone: "Reset", noDataYet: "No data yet",
+    agoSec: n => `${n}s ago`, agoMin: n => `${n}m ago`, agoHr: n => `${n}h ago`,
+    leftDH: (d, h) => `${d}d ${h}h`, leftHM: (h, m) => `${h}h ${m}m`, leftMS: (m, s) => `${m}m ${s}s`,
+    statusPaused: "Paused", statusLoad: "Refreshing", statusWait: "Pending", statusCfg: "Setup Required",
+    statusErr: "Error", statusLow: "Low Quota", statusOk: "Healthy",
+    pausedMsg: "Auto-refresh is paused for this account", pausedCta: "Enable or Edit",
+    fetchingAria: "Fetching quota", waitingMsg: "Waiting for quota data…",
+    cfgFallback: "Please configure this account", cfgCta: "Configure Now",
+    remaining: "left", usedPct: v => `Used ${v}%`,
+    cardAria: (t, p, n, s) => `${t} ${p} ${n}, ${s}. Use arrow keys to reorder.`,
+    usernamePlaceholder: "Account not set", gripTitle: "Drag to reorder",
+    refreshingShort: "Refreshing…", historyTitle: "View 72h usage trend", historyAria: "View usage trend",
+    editBtn: "Edit", refreshBtn: "Refresh", refreshNow: "Refresh now",
+    emptyTitle: "No accounts yet",
+    emptyDesc: "Add an AI model provider to track subscription quotas, balances, and reset timers in real time.",
+    emptyCta: "Add First Account",
+    opFailed: "Request failed. Please try again.",
+    chooseProvider: "Choose Provider",
+    editCfgTitle: t => `Edit · ${t}`, addAccTitle: t => `Add ${t} Account`,
+    keepCredPlaceholder: "Leave blank to keep existing", toggleSecret: l => `Show or hide ${l}`, showHide: "Show / Hide",
+    labelUsername: "Account Label", phDeepseekUser: "Enter a display label", phAutoUser: "Auto-detect if left blank",
+    reloginBtn: "Sign In Again / Switch Account", bailianConsole: "Bailian Console",
+    changeCredSummary: "Update Credentials", labelRegion: "Region",
+    swAccTitle: "Auto-Refresh Account", swAccDesc: "Dim this card and pause polling when disabled",
+    removeCard: "Remove Card", confirmRemove: "Confirm Remove?", cancel: "Cancel", back: "Back",
+    save: "Save", addAndLogin: "Add & Sign In", addAndQuery: "Add & Fetch",
+    toastSaved: "Configuration saved", toastAdded: "Account added — fetching quota",
+    toastRemoved: "Card removed",
+    loginOpen: "Complete authorization in the opened window", loginDone: "Authorized — fetching quota", loginFail: "Sign-in incomplete; you can try again", loginCancel: "Cancel sign-in",
+    trendPrefix: "Usage Trend · ", timeRangeAria: "Time range",
+    h24: "24h", h72: "72h",
+    trendEmpty: "Not enough history snapshots yet. Check back after two auto-refreshes to see usage trends.",
+    trendNote: "Curves show remaining quota (%) per window. Dashed gold line marks the 25% low-quota threshold.",
+    secLang: "Language", secStartup: "Startup & Desktop",
+    swAutostartTitle: "Launch at Startup", swAutostartDesc: "Start silently in the system tray when signing into Windows",
+    swWidgetTitle: "Desktop Widget", swWidgetDesc: "Show draggable dual-ring quota gauges on the right screen edge",
+    swAutoUpdateTitle: "Check for Updates on Launch", swAutoUpdateDesc: "Automatically check GitHub Releases whenever the app opens",
+    secRefresh: "Auto-Refresh", lblMinutes: "Refresh Interval (minutes)",
+    minPreset: m => `${m}m`, settingsSavedPill: "Saved",
+    verCheckTitle: "Click to check for updates", verUpdateLabel: v => `Update v${v}`, verChecking: "Checking…",
+    githubRepoTitle: "Open GitHub Repository",
+    updDialogTitle: "Software Update", updChecking: "Checking GitHub Releases for updates…",
+    updUpToDate: v => `You're up to date (v${v})`, updUpToDateSub: "You're running the latest GitHub release.",
+    updAvailTitle: (cur, lat) => `Update Available: v${lat}`, updAvailSub: (cur, size) => `Current v${cur}${size ? " · " + size : ""}`,
+    updNoNotes: "Includes improvements and bug fixes.",
+    updInstallBtn: "Download & Install", updRecheckBtn: "Check Again",
+    updDownloading: "Downloading update package…", updExtracting: "Verifying & extracting installer…",
+    updInstalling: "Restarting to install the new version…",
+    updDevHint: "Auto-replace install is available in the packaged executable. Download from GitHub Releases.",
+    updUnverified: "This release has no verifiable Windows package for automatic installation.",
+    secShortcuts: "Keyboard Shortcuts",
+    shortcutsHtml: '<span class="shortcut-item"><kbd>R</kbd> Refresh all</span><span class="shortcut-item"><kbd>N</kbd> Add account</span><span class="shortcut-item"><kbd>←</kbd><kbd>→</kbd> Reorder card</span><span class="shortcut-item"><kbd>Esc</kbd> Close dialog</span>',
+    orderStatus: "Card order saved",
+    providers: { codex: "Codex", grok: "Grok", gemini: "Gemini", deepseek: "DeepSeek", volc: "Volcengine", aliyun: "Alibaba Bailian" },
+    fields: {
+      codex: { kind: "ChatGPT OAuth", login: "Sign in to your ChatGPT account via Codex CLI." },
+      grok: { kind: "xAI Web OAuth", login: "Opens the official xAI sign-in page in your browser (no CLI required)." },
+      gemini: { kind: "Google OAuth", login: "Sign in to your Google account via Antigravity CLI 1.5.22 or later." },
+      deepseek: { kind: "API Key", keys: [["deepseek_api_key", "API Key"]],
+        accountLink: ["https://platform.deepseek.com/", "DeepSeek Platform", "Sign in and check your email or phone under Profile."] },
+      volc: { kind: "AccessKey Credentials", keys: [["volc_ak", "AccessKey ID"], ["volc_sk", "SecretAccessKey"]],
+        accountLink: ["https://console.volcengine.com/", "Volcengine Console", "Check your account name or email under Account Management → Basic Info."] },
+      aliyun: { kind: "Bailian Console Auth", login: "Authorize via Bailian CLI (bl) to read Token Plan, Coding Plan, and free-tier quotas.",
+        accountLink: ["https://myaccount.console.aliyun.com/", "Alibaba Cloud Account", "Check your login name or email under Overview."],
+        usageLink: "https://bailian.console.aliyun.com/" },
+    },
+  },
+};
+
+const T = () => I18N[LANG] || I18N.zh;
+const providerName = (id, fallback = "") => T().providers[id] || fallback || id;
+
+const DYN_EN_EXACT = {
+  "5 小时": "5 Hours", "2 小时": "2 Hours", "7 天": "7 Days", "7 天窗口": "7-Day Window",
+  "5 小时额度": "5-Hour Quota", "本周额度": "Weekly Quota", "本月额度": "Monthly Quota",
+  "本周": "Weekly", "本月": "Monthly", "本周期": "Current Cycle", "窗口": "Window", "额度": "Quota",
+  "按量付费": "Pay-as-you-go", "订阅": "Subscription", "免费额度": "Free Tier",
+  "预付费余额": "Prepaid Balance", "账户余额": "Account Balance", "账户可用余额": "Available Balance",
+  "额外额度（credits）": "Extra Credits", "额度重置券": "Reset Passes",
+  "免费额度模型": "Free-Tier Models", "其中已动用": "Active Models", "Claude / GPT 模型": "Claude / GPT Models",
+  "窗口未开始计时": "Window not started", "订阅额度按周期重置": "Resets each billing cycle",
+  "DeepSeek 只提供余额，没有用量百分比接口": "DeepSeek provides balance data only; percentage quota API is unavailable.",
+  "填入 DeepSeek API Key 后可查余额": "Enter your DeepSeek API Key to fetch balance.",
+  "填入只读 AccessKey/SecretKey 后可查套餐额度与余额": "Enter read-only AccessKey & SecretKey to fetch plan quota and balance.",
+  "API Key 无效或已撤销": "API Key is invalid or revoked.",
+  "账户余额不足，接口标记为不可用": "Insufficient account balance.",
+  "接口返回里没有余额字段": "No balance field returned by API.",
+  "还没有 Codex 会话，请打开「编辑配置」登录": "No Codex session yet. Open Edit to sign in.",
+  "令牌已过期，请在「编辑配置」中重新登录": "Session token expired. Please sign in again in Edit.",
+  "当前窗口已用满，等重置或换模型": "Current window exhausted. Wait for reset or switch models.",
+  "请在「编辑配置」中用 Google 账号登录": "Sign in with your Google account in Edit.",
+  "请先安装 Antigravity CLI 1.5.22 或更新版本": "Install Antigravity CLI 1.5.22 or newer first.",
+  "请安装并登录 Antigravity CLI 1.5.22 或更新版本": "Install and sign in via Antigravity CLI 1.5.22 or newer.",
+  "请将 Antigravity CLI 更新到 1.5.22 或更新版本": "Update Antigravity CLI to 1.5.22 or newer.",
+  "Antigravity CLI 查询超时": "Antigravity CLI request timed out.",
+  "Antigravity CLI 没有返回 Gemini 额度": "Antigravity CLI returned no Gemini quota.",
+  "Antigravity CLI 没有返回有效的额度数据": "Antigravity CLI returned invalid quota data.",
+  "无法启动 Antigravity CLI": "Unable to launch Antigravity CLI.",
+  "还没有 Grok 登录": "No Grok session found. Open Edit to sign in.",
+  "还没有 Grok 会话，请打开「编辑配置」登录": "No Grok session yet. Open Edit to sign in.",
+  "登录已过期": "Session expired.",
+  "登录已失效，自动续期后仍然无法读取额度。请在「编辑配置」中重新登录。": "Session expired and auto-renewal failed. Please sign in again in Edit.",
+  "Grok 已登录，但当前授权缺少 Grok CLI 额度查询权限。请在「编辑配置」中重新授权。": "Signed in to Grok. This authorization lacks Grok CLI quota access. Please authorize again in Edit.",
+  "登录已失效，自动续期被拒绝。请在「编辑配置」中重新登录，并在浏览器完成授权。": "Session expired; renewal was rejected. Sign in again in Edit.",
+  "当前账号没有可显示的订阅额度或免费额度。": "No active subscription or free-tier quota found for this account.",
+  "百炼 CLI 将使用 Token Plan profile 查询额度。": "Bailian CLI will query quota using the Token Plan profile.",
+  "请先安装或更新百炼 CLI（npm i -g bailian-cli）。": "Install or update Bailian CLI first (npm i -g bailian-cli).",
+  "Agent Plan 额度暂未查到": "Agent Plan quota unavailable.",
+  "Coding Plan 额度暂未查到": "Coding Plan quota unavailable.",
+  "接口通了但没有返回套餐、余额或账单数据": "Connected, but no plan, balance, or billing data was returned.",
+  "GitHub API 请求频率受限，请稍后再试": "GitHub API rate limit reached. Please try again later.",
+  "检查更新失败，请检查网络连接": "Update check failed. Please check your network connection.",
+  "当前已是最新版本": "You are already on the latest version.",
+  "该版本未提供可自动下载的 Windows 安装包": "No downloadable Windows package was found in this release.",
+  "源码开发模式不支持自动覆盖安装，请前往 GitHub Release 下载": "Auto-install is only available in the packaged exe. Download from GitHub Releases.",
+  "更新包中未找到 QuotaBoard.exe": "QuotaBoard.exe was not found inside the update archive.",
+  "下载的安装文件校验失败，请重试": "Downloaded package verification failed. Please retry.",
+  "下载重定向地址不受信任": "Download redirect host is not trusted.",
+};
+function trDynamic(val) {
+  if (val == null || val === "") return "";
+  const s = String(val);
+  if (LANG !== "en") return s;
+  if (DYN_EN_EXACT[s]) return DYN_EN_EXACT[s];
+  let m;
+  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*小时窗口$/))) return `${m[1]}-Hour Window`;
+  if ((m = s.match(/^(\d+(?:\.\d+)?)\s*小时$/))) return `${m[1]} Hours`;
+  if ((m = s.match(/^(\d+)\s*分钟窗口$/))) return `${m[1]}-Min Window`;
+  if ((m = s.match(/^(\d+)\s*小时一个周期$/))) return `Resets every ${m[1]}h`;
+  if ((m = s.match(/^账户余额（([^）]+)）$/))) return `Account Balance (${m[1]})`;
+  if ((m = s.match(/^(\d+)\s*个$/))) return m[1];
+  if ((m = s.match(/^(\d+)\s*张$/))) return m[1];
+  if ((m = s.match(/^含赠金\s*(.+)$/))) return `Incl. bonus ${m[1]}`;
+  if ((m = s.match(/^充值\s*(.+?)\s*·\s*赠送\s*(.+)$/))) return `Top-up ${m[1]} · Bonus ${m[2]}`;
+  if ((m = s.match(/^现金\s*(.+)$/))) return `Cash ${m[1]}`;
+  if ((m = s.match(/^剩余\s*(\d+(?:\.\d+)?)%$/))) return `${m[1]}% left`;
+  if ((m = s.match(/^5h\s*(\d+%)\s*·\s*周\s*(\d+%)$/))) return `5h ${m[1]} · Wk ${m[2]}`;
+  if ((m = s.match(/^(\d{4}-\d{2})\s*消费$/))) return `${m[1]} Spend`;
+  if ((m = s.match(/^账号 ID\s*(.+)$/))) return `Account ID ${m[1]}`;
+  if ((m = s.match(/^剩\s*(\d+(?:\.\d+)?)%(?:\s*·\s*(.+?)\s*到期)?$/))) return m[2] ? `${m[1]}% left · Exp ${m[2]}` : `${m[1]}% left`;
+  return s;
+}
+
+function applyStaticI18n() {
+  const t = T();
+  document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
+  document.title = `${t.appName} 1.2.3`;
+  const bt = $("#brand-title"); if (bt) bt.textContent = t.appName;
+  const wc = $(".win-controls"); if (wc) wc.setAttribute("aria-label", t.winControls);
+  const wmin = $("#win-min"); if (wmin) { wmin.title = t.winMin; wmin.setAttribute("aria-label", t.winMin); }
+  const wmax = $("#win-max");
+  if (wmax) {
+    const isMax = document.body.classList.contains("is-maximized");
+    wmax.title = isMax ? t.winRestore : t.winMax;
+    wmax.setAttribute("aria-label", `${t.winMax} / ${t.winRestore}`);
+  }
+  const wcl = $("#win-close"); if (wcl) { wcl.title = t.winClose; wcl.setAttribute("aria-label", t.winClose); }
+  const ref = $("#refresh"); if (ref) { ref.title = t.refreshAllTitle; ref.setAttribute("aria-label", t.refreshAllAria); }
+  const gear = $("#gear"); if (gear) { gear.title = t.settingsTitle; gear.setAttribute("aria-label", t.settingsTitle); }
+  const add = $("#add"); if (add) { add.title = t.addTitle; add.setAttribute("aria-label", t.addTitle); }
+  grid.setAttribute("aria-label", t.gridAria);
+  document.querySelectorAll("dialog [data-close]").forEach(b => { b.title = t.closeDialog; b.setAttribute("aria-label", t.closeDialog); });
+
+  // Settings sheet
+  const st = $("#settings-title"); if (st) st.textContent = t.settingsTitle;
+  const sl = $("#sec-lang-label"); if (sl) sl.textContent = t.secLang;
+  const lseg = $("#lang-seg");
+  if (lseg) {
+    lseg.setAttribute("aria-label", t.secLang);
+    lseg.querySelectorAll("[data-lang]").forEach(b => b.classList.toggle("active", b.dataset.lang === LANG));
+  }
+  const ss = $("#sec-startup-label"); if (ss) ss.textContent = t.secStartup;
+  const sat = $("#sw-autostart-title"); if (sat) sat.textContent = t.swAutostartTitle;
+  const sad = $("#sw-autostart-desc"); if (sad) sad.textContent = t.swAutostartDesc;
+  const swt = $("#sw-widget-title"); if (swt) swt.textContent = t.swWidgetTitle;
+  const swd = $("#sw-widget-desc"); if (swd) swd.textContent = t.swWidgetDesc;
+  const englishTheme = LANG === "en";
+  $("#theme-title").textContent = englishTheme ? "Widget & tooltip" : "轮盘与浮窗";
+  document.querySelectorAll(".widget-themes span").forEach((el,i) => {
+    el.textContent = (englishTheme ? ["Classic","Porcelain","Night Flight"] : ["经典","云瓷","夜航仪表"])[i];
+  });
+  const supt = $("#sw-autoupdate-title"); if (supt) supt.textContent = t.swAutoUpdateTitle;
+  const supd = $("#sw-autoupdate-desc"); if (supd) supd.textContent = t.swAutoUpdateDesc;
+  const sr = $("#sec-refresh-label"); if (sr) sr.textContent = t.secRefresh;
+  const lm = $("#lbl-minutes"); if (lm) lm.textContent = t.lblMinutes;
+  document.querySelectorAll("#minute-presets .preset-btn").forEach(b => { b.textContent = t.minPreset(b.dataset.min); });
+  const sp = $("#settings-saved"); if (sp) sp.textContent = t.settingsSavedPill;
+  const ut = $("#update-title"); if (ut) ut.textContent = t.updDialogTitle;
+  const gh = $("#github-btn"); if (gh) { gh.title = t.githubRepoTitle; gh.setAttribute("aria-label", t.githubRepoTitle); }
+  const ssc = $("#sec-shortcuts-label"); if (ssc) ssc.textContent = t.secShortcuts;
+  const scl = $("#shortcut-list"); if (scl) scl.innerHTML = t.shortcutsHtml;
+  syncVersionBadge();
+  if (updateDialog.open && UPDATE_INFO) renderUpdateModal(UPDATE_INFO);
+}
+
+function setLang(next) {
+  const norm = next === "en" ? "en" : "zh";
+  if (norm === LANG) return;
+  LANG = norm;
+  applyStaticI18n();
+  rendered = "";
+  if (STATE) render();
+}
+
+function fmtBytes(n) {
+  if (!n || n <= 0) return "";
+  if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+  return `${n} B`;
+}
+
+function syncVersionBadge(info = UPDATE_INFO) {
+  const btn = $("#ver-btn"), lbl = $("#ver-label");
+  if (!btn || !lbl) return;
+  const t = T();
+  const checking = !!info?.checking || info?.stage === "checking";
+  const avail = !!info?.available && !!info?.latest;
+  btn.classList.toggle("is-checking", checking);
+  btn.classList.toggle("has-update", avail && !checking);
+  if (checking) {
+    lbl.textContent = t.verChecking;
+    btn.title = t.updChecking;
+  } else if (avail) {
+    lbl.textContent = t.verUpdateLabel(info.latest);
+    btn.title = t.updAvailTitle(info.current || "1.2.3", info.latest);
+  } else {
+    lbl.textContent = "v1.2.3";
+    btn.title = t.verCheckTitle;
+  }
+}
+
+function renderUpdateModal(info) {
+  const t = T();
+  const box = $("#update-content");
+  if (!box) return;
+  const cur = info?.current || "1.2.3";
+  const stage = info?.stage || "idle";
+
+  if (stage === "checking" || info?.checking) {
+    box.innerHTML = `<div class="upd-hero">
+      <div class="upd-badge"><div class="boot-spinner" style="width:20px;height:20px;border-width:2.5px"></div></div>
+      <div><div class="upd-ver-line">${esc(t.updChecking)}</div><div class="upd-sub">v${esc(cur)} · ${esc(info?.repo || "Panbot0/QuotaBoard")}</div></div>
+    </div>`;
+    return;
+  }
+
+  if (stage === "downloading" || stage === "extracting" || stage === "installing") {
+    const stageText = stage === "downloading" ? t.updDownloading : stage === "extracting" ? t.updExtracting : t.updInstalling;
+    const pct = Math.max(0, Math.min(100, Number(info?.progress || 0)));
+    const bytesText = info?.total ? `${fmtBytes(info.downloaded)} / ${fmtBytes(info.total)}` : `${pct}%`;
+    box.innerHTML = `<div class="form-fields">
+      <div class="upd-hero">
+        <div class="upd-badge"><div class="boot-spinner" style="width:20px;height:20px;border-width:2.5px"></div></div>
+        <div><div class="upd-ver-line">${esc(t.updAvailTitle(cur, info?.latest || ""))}</div><div class="upd-sub">${esc(stageText)}</div></div>
+      </div>
+      <div class="upd-prog-wrap">
+        <div class="upd-prog-head"><span>${esc(stageText)}</span><span>${esc(stage === "downloading" ? `${pct}% · ${bytesText}` : `${pct}%`)}</span></div>
+        <div class="upd-prog-track"><div class="upd-prog-fill" style="width:${pct}%"></div></div>
+      </div>
+    </div>`;
+    return;
+  }
+
+  const updateError = info?.error || info?.install_error;
+  const errHtml = updateError ? `<div class="msg err">${SVG.alert}<div class="msg-body"><span>${esc(trDynamic(updateError))}</span></div></div>` : "";
+  if (info?.available) {
+    const canInstall = !!info.can_auto_install && !!info.asset_url;
+    const notesText = (info.notes || "").trim() || t.updNoNotes;
+    box.innerHTML = `<div class="form-fields">
+      <div class="upd-hero">
+        <div class="upd-badge"><svg class="svg-ic" style="width:20px;height:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></div>
+        <div>
+          <div class="upd-ver-line">${esc(t.updAvailTitle(cur, info.latest))}</div>
+          <div class="upd-sub">${esc(t.updAvailSub(cur, fmtBytes(info.asset_size)))}</div>
+        </div>
+      </div>
+      <div class="upd-notes">${esc(notesText)}</div>
+      ${!canInstall ? `<p class="small">${esc(info.can_auto_install ? t.updUnverified : t.updDevHint)}</p>` : ""}
+      ${errHtml}
+    </div>
+    <div class="actions">
+      <button type="button" id="upd-recheck">${esc(t.updRecheckBtn)}</button>
+      ${canInstall ? `<button type="button" class="primary" id="upd-install">${esc(t.updInstallBtn)}</button>` : ""}
+    </div>`;
+    const installBtn = $("#upd-install", box);
+    if (installBtn) {
+      installBtn.onclick = async () => {
+        installBtn.disabled = true;
+        try {
+          UPDATE_INFO = await api("update/install", "POST");
+          renderUpdateModal(UPDATE_INFO);
+          startUpdatePolling();
+        } catch (err) {
+          UPDATE_INFO = { ...(UPDATE_INFO || {}), error: err.message, stage: "error" };
+          renderUpdateModal(UPDATE_INFO);
+        }
+      };
+    }
+  } else {
+    box.innerHTML = `<div class="form-fields">
+      <div class="upd-hero">
+        <div class="upd-badge">${SVG.check}</div>
+        <div>
+          <div class="upd-ver-line">${esc(t.updUpToDate(cur))}</div>
+          <div class="upd-sub">${esc(t.updUpToDateSub)}</div>
+        </div>
+      </div>
+      ${errHtml}
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="upd-recheck">${esc(t.updRecheckBtn)}</button>
+    </div>`;
+  }
+  const recheckBtn = $("#upd-recheck", box);
+  if (recheckBtn) recheckBtn.onclick = checkForUpdates;
+}
+
+function startUpdatePolling() {
+  clearInterval(updatePollTimer);
+  updatePollTimer = setInterval(async () => {
+    try {
+      UPDATE_INFO = await api("update/status");
+      syncVersionBadge(UPDATE_INFO);
+      if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
+      if (!["checking", "downloading", "extracting", "installing"].includes(UPDATE_INFO.stage)) {
+        clearInterval(updatePollTimer);
+        updatePollTimer = 0;
+      }
+    } catch (_) {
+      // 旧进程退出进入替换安装阶段时连接会断开，属正常现象
+    }
+  }, 300);
+}
+
+async function checkForUpdates() {
+  $("#update-title").textContent = T().updDialogTitle;
+  openDialog(updateDialog);
+  if (UPDATE_INFO && ["downloading", "extracting", "installing"].includes(UPDATE_INFO.stage)) {
+    renderUpdateModal(UPDATE_INFO);
+    startUpdatePolling();
+    return;
+  }
+  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.3" }), checking: true, stage: "checking", error: "" };
+  syncVersionBadge(UPDATE_INFO);
+  renderUpdateModal(UPDATE_INFO);
+  try {
+    UPDATE_INFO = await api("update/check", "POST");
+  } catch (err) {
+    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.3" }), checking: false, stage: "error", error: err.message };
+  }
+  syncVersionBadge(UPDATE_INFO);
+  if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
+}
+
+const SVG = {
+  refresh: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
+  refreshSpin: '<svg class="svg-ic sm spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
+  edit: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  chart: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 6-6 4 4 8-8"/></svg>',
+  clock: '<svg style="width:10px;height:10px;opacity:.8;flex:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  grip: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg>',
+  alert: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r=".7" fill="currentColor"/></svg>',
+  info: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.5" r=".7" fill="currentColor"/></svg>',
+  ext: '<svg class="svg-ic sm" style="width:12px;height:12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
+  eye: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg class="svg-ic sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>',
+  check: '<svg class="svg-ic sm" style="color:var(--ok2)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+  winMax: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.15"/></svg>',
+  winRestore: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="3.5" width="6.5" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M4 3.5V2.6A1 1 0 0 1 5 1.6h4.4a1 1 0 0 1 1 1V7a1 1 0 0 1-1 1H8.5" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>',
+};
+
+// Smooth animated open / close helpers for all <dialog> overlays
+function openDialog(d) {
+  clearTimeout(d._closeTimer);
+  d.classList.remove("closing");
+  if (!d.open) d.showModal();
+}
+function closeDialog(d) {
+  if (!d.open || d.classList.contains("closing")) return;
+  if (reducedMotion.matches) { d.close(); return; }
+  d.classList.add("closing");
+  const done = () => {
+    clearTimeout(d._closeTimer);
+    d.removeEventListener("animationend", onEnd);
+    d.classList.remove("closing");
+    if (d.open) d.close();
+  };
+  const onEnd = e => { if (e.target === d) done(); };
+  d.addEventListener("animationend", onEnd);
+  d._closeTimer = setTimeout(done, 380);
+}
+
+// Frameless Desktop Window Bridge (pywebview)
+let desktopChromeReady = false;
+let layoutReadySent = false;
+
+function notifyDashboardReady() {
+  if (!STATE || !desktopChromeReady || layoutReadySent) return;
+  layoutReadySent = true;
+  // Decoding local icons works even before a hidden WebView gets animation frames.
+  const icons = Array.from(grid.querySelectorAll("img"), img => img.decode());
+  Promise.race([Promise.allSettled(icons), new Promise(resolve => setTimeout(resolve, 350))])
+    .then(() => window.pywebview.api.dashboard_ready())
+    .catch(() => { layoutReadySent = false; });
+}
+
+function initDesktopChrome() {
+  if (desktopChromeReady || !window.pywebview?.api) return;
+  desktopChromeReady = true;
+  document.body.classList.add("is-desktop");
+  // WebView2 can focus the first caption button automatically on activation.
+  const controls = $(".win-controls");
+  window.addEventListener("keydown", e => {
+    if (e.key === "Tab") controls.classList.add("keyboard-nav");
+  }, true);
+  const clearKeyboardNav = () => controls.classList.remove("keyboard-nav");
+  window.addEventListener("pointerdown", clearKeyboardNav, true);
+  window.addEventListener("blur", clearKeyboardNav);
+  const maxBtn = $("#win-max");
+  const setMaxIcon = isMax => {
+    document.body.classList.toggle("is-maximized", !!isMax);
+    maxBtn.innerHTML = isMax ? SVG.winRestore : SVG.winMax;
+    maxBtn.title = isMax ? T().winRestore : T().winMax;
+  };
+  window.__setMaximized = setMaxIcon;
+  $("#win-min").onclick = () => window.pywebview.api.minimize();
+  maxBtn.onclick = async () => {
+    const res = await window.pywebview.api.toggle_maximize();
+    setMaxIcon(res?.maximized);
+  };
+  $("#win-close").onclick = () => window.pywebview.api.close();
+  // Prevent interactive controls inside header from triggering pywebview window drag
+  $("#topbar").addEventListener("mousedown", e => {
+    if (e.target.closest("button,.stat-island,a,input")) e.stopPropagation();
+  });
+  $("#topbar").addEventListener("dblclick", async e => {
+    if (e.target.closest("button,.stat-island")) return;
+    const res = await window.pywebview.api.toggle_maximize();
+    setMaxIcon(res?.maximized);
+  });
+  const endResize = () => document.body.classList.remove("is-resizing");
+  document.querySelectorAll(".resize-edge").forEach(el => {
+    el.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || document.body.classList.contains("is-maximized")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      document.body.classList.add("is-resizing");
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      window.pywebview.api.start_resize(el.dataset.edge);
+    });
+    el.addEventListener("pointerup", endResize);
+    el.addEventListener("pointercancel", endResize);
+    el.addEventListener("lostpointercapture", endResize);
+  });
+  window.addEventListener("blur", endResize);
+  notifyDashboardReady();
+}
+window.addEventListener("pywebviewready", initDesktopChrome);
+if (window.pywebview?.api) initDesktopChrome();
+
+async function api(path, method = "GET", body) {
+  const response = await fetch("/api/" + path, {
+    method, cache: "no-store",
+    headers: { "X-QuotaBoard-Session": QB_SESSION, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(typeof error.detail === "string" ? trDynamic(error.detail) : T().opFailed);
+  }
+  return response.json();
+}
+
+function fmtLeft(ts) {
+  if (!ts) return "";
+  const d = ts - Date.now() / 1000;
+  if (d <= 0) return T().resetDone;
+  const h = Math.floor(d / 3600), m = Math.floor((d % 3600) / 60), s = Math.floor(d % 60);
+  if (h >= 24) return T().leftDH(Math.floor(h / 24), h % 24);
+  if (h >= 1) return T().leftHM(h, String(m).padStart(2, "0"));
+  return T().leftMS(m, String(s).padStart(2, "0"));
+}
+function fmtAgo(ts) {
+  if (!ts) return T().noDataYet;
+  const d = Date.now() / 1000 - ts;
+  if (d < 60) return T().agoSec(Math.max(1, Math.floor(d)));
+  if (d < 3600) return T().agoMin(Math.floor(d / 60));
+  return T().agoHr(Math.floor(d / 3600));
+}
+function barClass(rem) {
+  // 与桌面轮盘一致：剩余 25% 及以下黄色，更高为绿色
+  return rem <= 25 ? "bar-warn" : "bar-ok";
+}
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+const customName = row => row?.legacy && row.name === "本机账号" ? "" : (row?.name || "");
+const username = (row, result) => customName(row) || row?.identity || result?.account || "";
+function icon(provider) {
+  return `<span class="provider-icon" data-provider="${esc(provider)}" aria-hidden="true"><img src="/assets/providers/${esc(provider)}.png${provider === "codex" ? "?brand=chatgpt" : ""}" alt=""></span>`;
+}
+
+const formatPercent = new Intl.NumberFormat("zh-CN", {maximumFractionDigits: 2});
+
+function cardStatus(account, r, inflight) {
+  const t = T();
+  if (!account.enabled) return { cls: "", cardCls: "off", label: t.statusPaused };
+  if (inflight) return { cls: "load", cardCls: "", label: t.statusLoad };
+  if (!r) return { cls: "", cardCls: "", label: t.statusWait };
+  if (!r.configured) return { cls: "cfg", cardCls: "state-cfg", label: t.statusCfg };
+  if (r.error || !r.ok) return { cls: "err", cardCls: "state-err", label: t.statusErr };
+  const low = (r.windows || []).some(w => Math.max(0, 100 - (w.used ?? 0)) <= 25);
+  return low ? { cls: "warn", cardCls: "", label: t.statusLow } : { cls: "ok", cardCls: "", label: t.statusOk };
+}
+
+function card(cardId, account, r, inflight) {
+  const t = T();
+  const {id, provider, enabled} = account;
+  const name = username(account, r);
+  const rawTitle = STATE.providers.find(p => p.id === provider)?.name || provider;
+  const title = providerName(provider, rawTitle);
+  const planText = r?.plan ? trDynamic(r.plan) : "";
+  const off = !enabled;
+  const status = cardStatus(account, r, inflight);
+  let body = "";
+
+  if (off) {
+    body = `<div class="msg note">${SVG.info}<div class="msg-body"><span>${esc(t.pausedMsg)}</span>
+      <button type="button" class="msg-cta" data-edit="${esc(id)}">${esc(t.pausedCta)}</button></div></div>`;
+  } else if (!r) {
+    body = `<div class="skel-stack" aria-label="${esc(t.fetchingAria)}"><div class="skel-box"></div><div class="skel-box short"></div></div>`;
+  } else if (!r.configured) {
+    body = `<div class="msg cfg">${SVG.info}<div class="msg-body"><span>${esc(r.note ? trDynamic(r.note) : t.cfgFallback)}</span>
+      <button type="button" class="msg-cta" data-edit="${esc(id)}">${esc(t.cfgCta)}</button></div></div>`;
+  } else {
+    if (r.windows && r.windows.length) {
+      body += r.windows.map(w => {
+        const used = w.used == null ? 0 : w.used, rem = Math.max(0, 100 - used);
+        const show = value => provider === "volc" ? formatPercent.format(value) : value.toFixed(0);
+        const leftText = fmtLeft(w.reset_at);
+        const rightText = leftText
+          ? `<span class="reset-badge" data-reset="${w.reset_at || 0}">${SVG.clock}<span data-reset-text="${w.reset_at || 0}">${leftText}</span></span>`
+          : (w.note ? esc(trDynamic(w.note)) : "");
+        const numCls = rem <= 0 ? "is-zero" : (rem <= 25 ? "is-warn" : "");
+        return `<div class="w">
+          <div class="wline"><b class="${numCls}">${show(rem)}%</b><span>${esc(t.remaining)}</span>
+            <span class="r">${rightText}</span></div>
+          <div class="bar"><i class="${barClass(rem)}" style="width:${Math.min(100, rem)}%"></i></div>
+          <div class="wline"><span>${esc(trDynamic(w.label))}</span>
+            <span class="r">${esc(t.usedPct(show(used)))}</span></div>
+        </div>`;
+      }).join("");
+    }
+    if (r.balances && r.balances.length) {
+      body += r.balances.map(b => `
+        <div class="money-box">
+          <div class="money"><span class="v">${esc(b.amount)}</span><span class="c">${esc(b.currency)}</span></div>
+          <div class="hint">${esc(trDynamic(b.label))}${b.hint ? " · " + esc(trDynamic(b.hint)) : ""}</div>
+        </div>`).join("");
+    }
+    if (r.metrics && r.metrics.length) {
+      body += `<div class="rows">` + r.metrics.map(m =>
+        `<div><span>${esc(trDynamic(m.label))}</span><span>${esc(trDynamic(m.value))}</span></div>`).join("") + `</div>`;
+    }
+    if (r.error) {
+      body += `<div class="msg err">${SVG.alert}<div class="msg-body"><span>${esc(trDynamic(r.error))}</span></div></div>`;
+    } else if (r.note) {
+      body += `<div class="msg note">${SVG.info}<div class="msg-body"><span>${esc(trDynamic(r.note))}</span></div></div>`;
+    }
+  }
+
+  const canHistory = !off && r && r.windows && r.windows.length > 0;
+  return `<article class="card ${status.cardCls}" data-card="${esc(cardId)}" data-provider-card="${esc(provider)}" tabindex="0"
+      aria-label="${esc(t.cardAria(title, planText, name, status.label))}">
+    <div class="chead">
+      ${icon(provider)}
+      <div class="account-text">
+        <div class="provider-title"><h2>${esc(title)}</h2>
+          ${planText ? `<span class="plan">${esc(planText)}</span>` : ""}</div>
+        <div class="account-name ${name ? "" : "placeholder"}">${esc(name || t.usernamePlaceholder)}</div>
+      </div>
+      <div class="chead-right">
+        <span class="grip" aria-hidden="true" title="${esc(t.gripTitle)}">${SVG.grip}</span>
+        <span class="dot ${status.cls}" title="${esc(status.label)}" aria-label="${esc(status.label)}"></span>
+      </div>
+    </div>
+    <div class="card-body">${body}</div>
+    <div class="foot">
+      <span class="updated-at" data-updated="${r && !off ? r.fetched_at : 0}">${inflight ? esc(t.refreshingShort) : (r && !off ? fmtAgo(r.fetched_at) : "")}</span>
+      <span style="flex:1"></span>
+      ${canHistory ? `<button type="button" class="icon-btn" data-history="${esc(cardId)}" title="${esc(t.historyTitle)}" aria-label="${esc(t.historyAria)}">${SVG.chart}</button>` : ""}
+      <button type="button" data-edit="${esc(id)}">${SVG.edit}<span>${esc(t.editBtn)}</span></button>
+      <button type="button" data-ref="${esc(id)}" ${off || inflight ? "disabled" : ""} title="${esc(t.refreshNow)}">${inflight ? SVG.refreshSpin : SVG.refresh}<span>${esc(t.refreshBtn)}</span></button>
+    </div>
+  </article>`;
+}
+
+function updateHeaderStatus() {
+  if (!STATE) return;
+  const t = T();
+  const cardsList = STATE.cards || [];
+  const inflight = STATE.inflight || [];
+  const byId = new Map(STATE.accounts.map(row => [row.id, row]));
+  const tick = $("#tick"), refBtn = $("#refresh"), refIc = $("#refresh-ic");
+  if (inflight.length) {
+    tick.textContent = t.refreshingN(inflight.length);
+    refIc.classList.add("spin");
+    refBtn.setAttribute("aria-busy", "true");
+  } else {
+    tick.textContent = "";
+    refIc.classList.remove("spin");
+    refBtn.removeAttribute("aria-busy");
+  }
+
+  const summary = $("#summary");
+  if (!cardsList.length) { summary.innerHTML = ""; return; }
+  // 「运行正常」= 连接/取数正常的卡片总数（不受低额度影响）；「低额度」为独立的余量预警计数
+  let connectedCount = 0, lowCount = 0, errCount = 0, pausedCount = 0;
+  for (const item of cardsList) {
+    const acc = byId.get(item.account_id);
+    if (!acc?.enabled) { pausedCount++; continue; }
+    const r = item.result;
+    if (r && (r.error || !r.configured || !r.ok)) { errCount++; continue; }
+    if (r && r.ok) connectedCount++;
+    if (r?.windows?.some(w => (w.used ?? 0) >= 75)) lowCount++;
+  }
+
+  const parts = [];
+  if (connectedCount > 0 || (errCount === 0 && pausedCount === 0)) {
+    parts.push(`<span class="stat-item"><span class="stat-dot"></span><span class="stat-k">${esc(t.statOk)}</span><span class="stat-v">${connectedCount}</span></span>`);
+  }
+  if (lowCount > 0) {
+    parts.push(`<span class="stat-item"><span class="stat-dot warn"></span><span class="stat-k">${esc(t.statLow)}</span><span class="stat-v warn">${lowCount}</span></span>`);
+  }
+  if (errCount > 0) {
+    parts.push(`<span class="stat-item"><span class="stat-dot err"></span><span class="stat-k">${esc(t.statErr)}</span><span class="stat-v err">${errCount}</span></span>`);
+  }
+  if (pausedCount > 0 && connectedCount === 0 && errCount === 0) {
+    parts.length = 0;
+    parts.push(`<span class="stat-item"><span class="stat-dot" style="background:var(--dim);box-shadow:none"></span><span class="stat-k">${esc(t.statPaused)}</span><span class="stat-v">${pausedCount}</span></span>`);
+  }
+  summary.innerHTML = parts.join('<span class="stat-div"></span>');
+}
+
+function render() {
+  if (!STATE || drag || savingOrder) return;
+  const t = T();
+  const {accounts, results, inflight} = STATE;
+  updateHeaderStatus();
+  const signature = JSON.stringify([LANG, accounts, STATE.cards, inflight, [...logins]]);
+  if (signature === rendered) return;
+  const focused = document.activeElement?.dataset.card;
+  rendered = signature;
+  const byId = new Map(accounts.map(row => [row.id, row]));
+  grid.innerHTML = STATE.cards.length
+    ? STATE.cards.map(({id, account_id, result}) =>
+        card(id, byId.get(account_id), result, inflight.includes(account_id))).join("")
+    : `<div class="empty">
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        </div>
+        <h2>${esc(t.emptyTitle)}</h2>
+        <p class="small">${esc(t.emptyDesc)}</p>
+        <button type="button" class="primary" id="empty-add">${esc(t.emptyCta)}</button>
+      </div>`;
+  const emptyAdd = $("#empty-add");
+  if (emptyAdd) emptyAdd.onclick = openAccount;
+  if (focused) $(`[data-card="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  captureReflowSnapshot();
+  grid.removeAttribute("aria-busy");
+  const form = $("#account-form");
+  const editing = form && accounts.find(row => row.id === form.dataset.account);
+  if (editing && dialog.open && !form.elements.name.dataset.edited) {
+    const input = form.elements.name;
+    input.value = username(editing, results[editing.id]);
+    input.dataset.initial = input.value;
+    input.dataset.manual = customName(editing);
+  }
+}
+
+async function pull() {
+  if (loadingState || savingOrder) return;
+  loadingState = true;
+  try {
+    let state = null;
+    if (window.__prefetchedState) {
+      const p = window.__prefetchedState;
+      window.__prefetchedState = null;
+      state = await p;
+    }
+    if (!state) state = await api("state");
+    if (!savingOrder) {
+      if (state.language && state.language !== LANG) {
+        LANG = state.language === "en" ? "en" : "zh";
+        applyStaticI18n();
+        rendered = "";
+      }
+      if (state.update) {
+        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.3" }), ...state.update };
+        syncVersionBadge(UPDATE_INFO);
+      }
+      STATE = state;
+      render();
+      notifyDashboardReady();
+    }
+  } catch (_) { /* 后台服务启动时稍后重试 */ }
+  finally { loadingState = false; }
+}
+
+function toast(message, ok = false) {
+  const el = $("#toast");
+  el.innerHTML = `${ok ? SVG.check : SVG.info}<span>${esc(message)}</span>`;
+  el.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => el.classList.remove("show"), 2500);
+}
+
+function openAccount() {
+  if (!STATE) return;
+  const t = T();
+  $("#account-title").textContent = t.chooseProvider;
+  $("#account-content").innerHTML = `<div class="options">${STATE.providers.map(p =>
+    `<button type="button" class="provider-option" data-provider="${esc(p.id)}">
+      ${icon(p.id)}
+      <span class="provider-option-meta">
+        <span class="provider-option-name">${esc(providerName(p.id, p.name))}</span>
+        <span class="provider-option-kind">${esc(t.fields[p.id]?.kind || "")}</span>
+      </span>
+    </button>`).join("")}</div>`;
+  openDialog(dialog);
+}
+
+function accountForm(provider, existing) {
+  const t = T();
+  const fields = t.fields[provider];
+  const rawTitle = STATE.providers.find(p => p.id === provider)?.name || provider;
+  const title = providerName(provider, rawTitle);
+  $("#account-title").innerHTML = `${icon(provider)}<span>${esc(existing ? t.editCfgTitle(title) : t.addAccTitle(title))}</span>`;
+  const credentials = (fields.keys || []).map(([key, label]) => `<label class="form-field">${esc(label)}
+    <span class="input-wrap">
+      <input type="password" name="${key}" autocomplete="new-password" spellcheck="false"
+        maxlength="4096" ${existing ? `placeholder="${esc(t.keepCredPlaceholder)}"` : "required"}>
+      <button type="button" class="input-eye" data-toggle-secret aria-label="${esc(t.toggleSecret(label))}" title="${esc(t.showHide)}">${SVG.eye}</button>
+    </span></label>`).join("");
+
+  $("#account-content").innerHTML = `<form id="account-form" autocomplete="off">
+    <div class="form-fields">
+      <div class="glass-section">
+        <label class="form-field">${esc(t.labelUsername)}
+          <input name="name" maxlength="160" placeholder="${esc(provider === "deepseek" ? t.phDeepseekUser : t.phAutoUser)}"></label>
+        ${fields.login ? `<p class="small">${esc(fields.login)}</p>` : ""}
+        ${fields.accountLink ? `<p class="small"><a class="official-link" href="${fields.accountLink[0]}"
+          target="_blank" rel="noopener noreferrer">${esc(fields.accountLink[1])} ${SVG.ext}</a> <span>${esc(fields.accountLink[2])}</span></p>` : ""}
+        ${existing && fields.login ? `<div class="login-actions">
+          <button type="button" data-relogin>${esc(t.reloginBtn)}</button>
+          ${provider === "grok" ? `<button type="button" data-cancel-login hidden>${esc(t.loginCancel)}</button>` : ""}
+          ${fields.usageLink ? `<a class="official-link" href="${fields.usageLink}"
+            target="_blank" rel="noopener noreferrer">${esc(t.bailianConsole)} ${SVG.ext}</a>` : ""}
+        </div><p class="small" data-login-status role="status"></p>` : ""}
+      </div>
+      ${credentials ? (existing
+        ? `<details class="disclosure"><summary>${esc(t.changeCredSummary)}</summary><div class="credential-fields">${credentials}</div></details>`
+        : `<div class="glass-section">${credentials}</div>`) : ""}
+      ${provider === "volc" ? `<div class="glass-section"><label class="form-field">${esc(t.labelRegion)}
+        <input name="region" maxlength="40" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" value="${esc(existing?.region || "cn-beijing")}"></label></div>` : ""}
+      ${existing ? `<label class="switch-row">
+        <span class="switch-meta">
+          <span class="switch-title">${esc(t.swAccTitle)}</span>
+          <span class="switch-desc">${esc(t.swAccDesc)}</span>
+        </span>
+        <input class="switch" type="checkbox" name="enabled">
+      </label>` : ""}
+      <p class="error" role="alert"></p>
+    </div>
+    <div class="actions">
+      ${existing ? `<span class="danger-slot"><button type="button" class="danger" data-remove>${esc(t.removeCard)}</button></span>` : `<button type="button" data-back>${esc(t.back)}</button>`}
+      <button type="submit" class="primary">${esc(existing ? t.save : fields.login ? t.addAndLogin : t.addAndQuery)}</button>
+    </div></form>`;
+  openDialog(dialog);
+  const form = $("#account-form"), input = form.elements.name;
+
+  form.querySelectorAll("[data-toggle-secret]").forEach(btn => {
+    btn.onclick = () => {
+      const inp = btn.previousElementSibling;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.innerHTML = show ? SVG.eyeOff : SVG.eye;
+      btn.setAttribute("aria-pressed", String(show));
+    };
+  });
+
+  if (existing) {
+    form.dataset.account = existing.id;
+    form.elements.enabled.checked = existing.enabled;
+    input.value = username(existing, STATE.results[existing.id]);
+    input.dataset.initial = input.value;
+    input.dataset.manual = customName(existing);
+    const button = $("[data-relogin]", form);
+    if (button) {
+      syncLoginButtons(existing.id);
+      button.onclick = () => startLogin(existing.id, {statusElement: $("[data-login-status]", form)});
+      const cancel = $("[data-cancel-login]", form);
+      if (cancel) cancel.onclick = () => submit(cancel, async () => {
+        await api(`accounts/${existing.id}/login`, "DELETE");
+        cancel.hidden = true;
+      });
+      if (cancel && !logins.has(existing.id)) {
+        api(`accounts/${existing.id}/login`).then(status => {
+          if (status.running && form.isConnected && dialog.open)
+            startLogin(existing.id, {statusElement: $("[data-login-status]", form), resume: true});
+        }).catch(() => {});
+      }
+    }
+  }
+  input.oninput = () => input.dataset.edited = "1";
+  input.focus();
+
+  async function submit(button, task) {
+    button.disabled = true;
+    try { await task(); }
+    catch (error) { $(".error", form).textContent = error.message; }
+    finally { button.disabled = false; }
+  }
+
+  form.onsubmit = event => {
+    event.preventDefault();
+    submit(event.submitter, async () => {
+      const data = new FormData(form);
+      const supplied = data.get("name").trim();
+      const name = existing && supplied === input.dataset.initial ? input.dataset.manual : supplied;
+      const credentials = Object.fromEntries((fields.keys || []).map(([key]) => [key, data.get(key)]));
+      const row = await api(existing ? `accounts/${existing.id}` : "accounts", existing ? "PUT" : "POST", {
+        provider, name, enabled: !existing || data.has("enabled"),
+        region: data.get("region") || "", credentials
+      });
+      closeDialog(dialog);
+      await pull();
+      if (!existing && fields.login) await startLogin(row.id);
+      else toast(existing ? T().toastSaved : T().toastAdded, true);
+    });
+  };
+
+  const remove = $("[data-remove]", form);
+  if (remove) {
+    let armed = false;
+    remove.onclick = () => {
+      if (!armed) {
+        armed = true;
+        remove.textContent = T().confirmRemove;
+        remove.className = "danger-solid";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "ghost";
+        cancel.textContent = T().cancel;
+        cancel.onclick = () => {
+          armed = false;
+          remove.textContent = T().removeCard;
+          remove.className = "danger";
+          cancel.remove();
+        };
+        remove.after(cancel);
+        return;
+      }
+      submit(remove, async () => {
+        await api(`accounts/${existing.id}`, "DELETE");
+        closeDialog(dialog);
+        await pull();
+        toast(T().toastRemoved, true);
+      });
+    };
+  }
+}
+
+function syncLoginButtons(id) {
+  const form = $("#account-form");
+  if (form?.dataset.account !== id) return;
+  const relogin = $("[data-relogin]", form);
+  if (relogin) relogin.disabled = logins.has(id);
+  const cancel = $("[data-cancel-login]", form);
+  if (cancel) cancel.hidden = logins.get(id) !== true;
+}
+
+async function startLogin(id, {statusElement = null, resume = false} = {}) {
+  const report = message => {
+    if (statusElement?.isConnected && dialog.open) statusElement.textContent = message;
+    else toast(message);
+  };
+  if (logins.has(id)) return;
+  logins.set(id, false);
+  syncLoginButtons(id);
+  render();
+  try {
+    if (!resume) await api(`accounts/${id}/login`, "POST");
+    logins.set(id, true);
+    syncLoginButtons(id);
+    report(T().loginOpen);
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const status = await api(`accounts/${id}/login`);
+      if (status.running) continue;
+      report(status.exit_code === 0 ? T().loginDone : T().loginFail);
+      break;
+    }
+  } catch (error) { report(error.message); }
+  finally { logins.delete(id); syncLoginButtons(id); render(); pull(); }
+}
+
+const CHART_COLORS = ["#4ade9f", "#a78bfa", "#fbbf24", "#38bdf8", "#f472b6"];
+
+async function openHistory(cardId, hours = 72) {
+  const t = T();
+  const cardItem = STATE?.cards?.find(c => c.id === cardId);
+  const acc = cardItem && STATE.accounts.find(a => a.id === cardItem.account_id);
+  const rawName = acc ? (STATE.providers.find(p => p.id === acc.provider)?.name || acc.provider) : "";
+  const pName = acc ? providerName(acc.provider, rawName) : "";
+  const uName = acc ? username(acc, cardItem.result) : "";
+  $("#history-title").innerHTML = `${acc ? icon(acc.provider) : ""}<span>${esc(t.trendPrefix)}${esc(pName)}${uName ? " (" + esc(uName) + ")" : ""}</span>`;
+  const container = $("#history-content");
+  container.innerHTML = `<div class="skel-box" style="height:220px"></div>`;
+  openDialog(historyDialog);
+  try {
+    const data = await api(`history/${encodeURIComponent(cardId)}?hours=${hours}`);
+    renderHistoryChart(container, cardId, data.series || [], hours);
+  } catch (err) {
+    container.innerHTML = `<div class="msg err">${SVG.alert}<div class="msg-body"><span>${esc(err.message)}</span></div></div>`;
+  }
+}
+
+function renderHistoryChart(container, cardId, series, hours) {
+  const t = T();
+  const nonEmpty = series.filter(s => s.points && s.points.length);
+  const toolbar = `<div class="chart-toolbar">
+    <div class="chart-legend">${nonEmpty.map((s, i) =>
+      `<span class="legend-item"><span class="legend-swatch" style="background:${CHART_COLORS[i % CHART_COLORS.length]};box-shadow:0 0 6px ${CHART_COLORS[i % CHART_COLORS.length]}"></span>${esc(trDynamic(s.label))}</span>`).join("")}
+    </div>
+    <div class="seg" role="group" aria-label="${esc(t.timeRangeAria)}">
+      <button type="button" class="${hours === 24 ? "active" : ""}" data-hours="24">${esc(t.h24)}</button>
+      <button type="button" class="${hours === 72 ? "active" : ""}" data-hours="72">${esc(t.h72)}</button>
+    </div>
+  </div>`;
+
+  if (!nonEmpty.length || nonEmpty.every(s => s.points.length < 2)) {
+    container.innerHTML = `${toolbar}<div class="chart-wrap"><p class="small">${esc(t.trendEmpty)}</p></div>`;
+    container.querySelectorAll("[data-hours]").forEach(b => b.onclick = () => openHistory(cardId, Number(b.dataset.hours)));
+    return;
+  }
+
+  const allTs = nonEmpty.flatMap(s => s.points.map(p => p[0]));
+  const minT = Math.min(...allTs), maxT = Math.max(...allTs);
+  const spanT = Math.max(1, maxT - minT);
+  const W = 520, H = 185, padL = 34, padR = 10, padT = 10, padB = 22;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const xOf = ts => padL + ((ts - minT) / spanT) * plotW;
+  const yOf = rem => padT + (1 - Math.max(0, Math.min(100, rem)) / 100) * plotH;
+
+  const gridLines = [0, 25, 50, 75, 100].map(val => {
+    const y = yOf(val).toFixed(1);
+    const stroke = val === 25 ? "rgba(251,191,36,.36)" : "rgba(255,255,255,.07)";
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${stroke}" ${val === 25 ? 'stroke-dasharray="4 3"' : ""}/>
+      <text x="${padL - 6}" y="${Number(y) + 3}" text-anchor="end" fill="${val === 25 ? "#fbbf24" : "#919ab5"}" font-size="10">${val}%</text>`;
+  }).join("");
+
+  const fmtTime = ts => {
+    const d = new Date(ts * 1000);
+    return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+
+  const defs = nonEmpty.map((s, i) => {
+    const col = CHART_COLORS[i % CHART_COLORS.length];
+    return `<linearGradient id="cg-${i}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${col}" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="${col}" stop-opacity="0"/>
+    </linearGradient>`;
+  }).join("");
+
+  const baseY = (padT + plotH).toFixed(1);
+  const paths = nonEmpty.map((s, i) => {
+    const col = CHART_COLORS[i % CHART_COLORS.length];
+    const coords = s.points.map(([ts, used]) => [xOf(ts).toFixed(1), yOf(100 - used).toFixed(1)]);
+    const pts = coords.map(p => p.join(",")).join(" ");
+    const area = `${coords[0][0]},${baseY} ${pts} ${coords[coords.length - 1][0]},${baseY}`;
+    return `<polygon fill="url(#cg-${i})" points="${area}"/>
+      <polyline fill="none" stroke="${col}" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round" points="${pts}" style="filter:drop-shadow(0 0 4px ${col}66)"/>`;
+  }).join("");
+
+  container.innerHTML = `${toolbar}
+    <div class="chart-wrap">
+      <svg class="chart-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+        <defs>${defs}</defs>
+        ${gridLines}
+        ${paths}
+        <text x="${padL}" y="${H - 4}" fill="#919ab5" font-size="10">${fmtTime(minT)}</text>
+        <text x="${W - padR}" y="${H - 4}" text-anchor="end" fill="#919ab5" font-size="10">${fmtTime(maxT)}</text>
+        <line id="chart-cross" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="rgba(216,180,254,.42)" stroke-dasharray="2 2" style="display:none"/>
+      </svg>
+      <div class="chart-tip" id="chart-tip"></div>
+    </div>
+    <p class="small" style="margin-top:9px">${esc(t.trendNote)}</p>`;
+
+  container.querySelectorAll("[data-hours]").forEach(b => b.onclick = () => openHistory(cardId, Number(b.dataset.hours)));
+
+  const wrap = $(".chart-wrap", container), svg = $(".chart-svg", container);
+  const cross = $("#chart-cross", svg), tip = $("#chart-tip", wrap);
+  svg.onmousemove = e => {
+    const rect = svg.getBoundingClientRect();
+    const rx = ((e.clientX - rect.left) / rect.width) * W;
+    if (rx < padL || rx > W - padR) { cross.style.display = "none"; tip.style.opacity = "0"; return; }
+    const targetT = minT + ((rx - padL) / plotW) * spanT;
+    let bestT = nonEmpty[0].points[0][0], bestDist = Infinity;
+    for (const s of nonEmpty) for (const [ts] of s.points) {
+      const d = Math.abs(ts - targetT);
+      if (d < bestDist) { bestDist = d; bestT = ts; }
+    }
+    const cx = xOf(bestT);
+    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.style.display = "";
+    const lines = nonEmpty.map((s, i) => {
+      const pt = s.points.reduce((a, b) => Math.abs(b[0] - bestT) < Math.abs(a[0] - bestT) ? b : a);
+      const rem = Math.max(0, 100 - pt[1]).toFixed(1).replace(/\.0$/, "");
+      return `<div><span style="color:${CHART_COLORS[i % CHART_COLORS.length]}">●</span> ${esc(trDynamic(s.label))}: <b>${rem}%</b> ${esc(T().remaining)}</div>`;
+    }).join("");
+    tip.innerHTML = `<div style="color:var(--dim);margin-bottom:2px">${fmtTime(bestT)}</div>${lines}`;
+    tip.style.opacity = "1";
+    const px = ((cx / W) * rect.width);
+    tip.style.left = (px > rect.width * 0.62 ? Math.max(8, px - tip.offsetWidth - 10) : Math.min(rect.width - tip.offsetWidth - 8, px + 10)) + "px";
+    tip.style.top = "10px";
+  };
+  svg.onmouseleave = () => { cross.style.display = "none"; tip.style.opacity = "0"; };
+}
+
+$("#add").onclick = openAccount;
+$("#account-content").onclick = event => {
+  const button = event.target.closest("button");
+  if (button?.dataset.provider) accountForm(button.dataset.provider);
+  if (button?.hasAttribute("data-back")) {
+    openAccount();
+  }
+};
+document.querySelectorAll("dialog").forEach(d => {
+  let downOutside = false;
+  d.addEventListener("cancel", e => {
+    e.preventDefault();
+    closeDialog(d);
+  });
+  d.addEventListener("pointerdown", e => {
+    const r = d.getBoundingClientRect();
+    downOutside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  });
+  d.addEventListener("click", e => {
+    const r = d.getBoundingClientRect();
+    const upOutside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    if (downOutside && upOutside) closeDialog(d);
+    downOutside = false;
+  });
+});
+document.querySelectorAll("dialog [data-close]").forEach(button => {
+  button.onclick = () => closeDialog(button.closest("dialog"));
+});
+
+grid.addEventListener("click", async event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.edit) {
+    const row = STATE.accounts.find(a => a.id === button.dataset.edit);
+    if (row) accountForm(row.provider, row);
+  } else if (button.dataset.ref) {
+    try { await api("refresh", "POST", {id: button.dataset.ref}); await pull(); }
+    catch (error) { toast(error.message); }
+  } else if (button.dataset.history) {
+    openHistory(button.dataset.history);
+  }
+});
+
+async function refreshAll() {
+  try { await api("refresh", "POST", {id: "all"}); await pull(); }
+  catch (error) { toast(error.message); }
+}
+$("#refresh").onclick = refreshAll;
+
+const REPO_URL = "https://github.com/Panbot0/QuotaBoard";
+function openExternalUrl(url) {
+  if (!url) return;
+  if (window.pywebview?.api?.open_url) {
+    window.pywebview.api.open_url(url);
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+$("#ver-btn").onclick = checkForUpdates;
+$("#github-btn").onclick = () => openExternalUrl(REPO_URL);
+document.addEventListener("click", e => {
+  const link = e.target.closest('a[target="_blank"][href]');
+  if (!link || !window.pywebview?.api?.open_url) return;
+  const href = link.getAttribute("href") || "";
+  if (href.startsWith("https://") || href.startsWith("http://")) {
+    e.preventDefault();
+    window.pywebview.api.open_url(href);
+  }
+});
+
+let savedPillTimer = 0, minutesSaveTimer = 0;
+function flashSettingsSaved() {
+  const pill = $("#settings-saved");
+  if (!pill) return;
+  pill.textContent = T().settingsSavedPill;
+  pill.classList.add("show");
+  clearTimeout(savedPillTimer);
+  savedPillTimer = setTimeout(() => pill.classList.remove("show"), 1300);
+}
+
+async function saveSettingPatch(patch) {
+  $("#settings-error").textContent = "";
+  try {
+    await api("settings", "POST", patch);
+    flashSettingsSaved();
+  } catch (error) {
+    $("#settings-error").textContent = error.message;
+  }
+}
+
+function syncMinutePresets() {
+  const val = Number($("#settings-form").elements.minutes.value);
+  document.querySelectorAll("#minute-presets .preset-btn").forEach(b => {
+    b.classList.toggle("active", Number(b.dataset.min) === val);
+  });
+}
+
+function commitMinutes(immediate = false) {
+  clearTimeout(minutesSaveTimer);
+  const inp = $("#settings-form").elements.minutes;
+  const run = () => {
+    const raw = Number(inp.value);
+    if (!Number.isFinite(raw)) return;
+    const clamped = Math.max(1, Math.min(60, Math.round(raw)));
+    if (String(clamped) !== inp.value.trim()) inp.value = String(clamped);
+    syncMinutePresets();
+    saveSettingPatch({ refresh_seconds: clamped * 60 });
+  };
+  if (immediate) run();
+  else minutesSaveTimer = setTimeout(run, 380);
+}
+
+$("#minute-presets").onclick = e => {
+  const b = e.target.closest("[data-min]");
+  if (!b) return;
+  $("#settings-form").elements.minutes.value = b.dataset.min;
+  syncMinutePresets();
+  commitMinutes(true);
+};
+const settingsForm = $("#settings-form");
+settingsForm.elements.minutes.addEventListener("input", () => { syncMinutePresets(); commitMinutes(false); });
+settingsForm.elements.minutes.addEventListener("change", () => commitMinutes(true));
+settingsForm.elements.autostart.addEventListener("change", e => saveSettingPatch({ autostart: e.target.checked }));
+settingsForm.elements.widget.addEventListener("change", e => saveSettingPatch({ widget: e.target.checked }));
+settingsForm.querySelector(".widget-themes").addEventListener("change", e => saveSettingPatch({widget_theme:e.target.value}));
+settingsForm.elements.auto_update.addEventListener("change", e => saveSettingPatch({ auto_update: e.target.checked }));
+settingsForm.onsubmit = event => { event.preventDefault(); commitMinutes(true); };
+
+$("#lang-seg").onclick = async e => {
+  const b = e.target.closest("[data-lang]");
+  if (!b || b.dataset.lang === LANG) return;
+  const next = b.dataset.lang;
+  setLang(next);
+  await saveSettingPatch({ language: next });
+};
+
+$("#gear").onclick = async () => {
+  try {
+    const settings = await api("settings");
+    if (settings.language) setLang(settings.language);
+    settingsForm.elements.autostart.checked = settings.autostart;
+    settingsForm.elements.widget.checked = settings.widget.enabled;
+    settingsForm.elements.widget_theme.value = settings.widget.theme || "classic";
+    settingsForm.elements.auto_update.checked = settings.auto_update !== false;
+    settingsForm.elements.minutes.value = Math.round(settings.refresh.fast / 60);
+    syncMinutePresets();
+    $("#settings-error").textContent = "";
+    openDialog(sheet);
+  } catch (error) { toast(error.message); }
+};
+
+// 固定拖动期间的格位。卡片移动时只变换位置，落点不受动画影响。
+const cards = () => [...grid.querySelectorAll(".card")];
+
+// Smooth FLIP card reflow animation whenever window resizing changes grid columns
+function currentGridCols() {
+  const tpl = getComputedStyle(grid).gridTemplateColumns;
+  return tpl && tpl !== "none" ? tpl.trim().split(/\s+/).length : 0;
+}
+function captureReflowSnapshot() {
+  const items = cards();
+  lastReflowCols = items.length ? currentGridCols() : 0;
+  lastCardRects = new Map();
+  for (const el of items) {
+    const r = el.getBoundingClientRect();
+    lastCardRects.set(el.dataset.card, { left: r.left, top: r.top, width: r.width, height: r.height });
+  }
+}
+if (typeof ResizeObserver !== "undefined") {
+  let reflowSettleTimer = 0;
+  new ResizeObserver(() => {
+    const items = cards();
+    if (!items.length || drag) { captureReflowSnapshot(); return; }
+    const cols = currentGridCols();
+    if (!cols) return;
+    if (lastReflowCols > 0 && cols !== lastReflowCols && !reducedMotion.matches) {
+      const prevMap = lastCardRects;
+      reflowAnimating = true;
+      clearTimeout(reflowSettleTimer);
+      let animIdx = 0;
+      const nextMap = new Map();
+      for (const el of items) {
+        const id = el.dataset.card;
+        // Read visual rect before cancelling any in-flight animation for seamless interruption
+        const prev = el._reflowAnim ? el.getBoundingClientRect() : prevMap.get(id);
+        if (el._reflowAnim) { el._reflowAnim.cancel(); el._reflowAnim = null; }
+        const rect = el.getBoundingClientRect();
+        nextMap.set(id, { left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+        if (!prev || !rect.width || !rect.height) continue;
+        const dx = prev.left - rect.left, dy = prev.top - rect.top;
+        const sx = prev.width / rect.width, sy = prev.height / rect.height;
+        if (Math.hypot(dx, dy) > 1.5 || Math.abs(sx - 1) > 0.02 || Math.abs(sy - 1) > 0.02) {
+          const delay = Math.min(animIdx * 16, 96);
+          animIdx++;
+          el.style.transformOrigin = "top left";
+          const anim = el.animate(
+            [
+              { transform: `translate3d(${dx}px,${dy}px,0) scale(${sx},${sy})` },
+              { transform: "translate3d(0,0,0) scale(1,1)" }
+            ],
+            { duration: 380, delay, easing: "cubic-bezier(.22, 1, .36, 1)", fill: "backwards" }
+          );
+          el._reflowAnim = anim;
+          anim.onfinish = anim.oncancel = () => {
+            if (el._reflowAnim === anim) {
+              el._reflowAnim = null;
+              el.style.transformOrigin = "";
+            }
+          };
+        }
+      }
+      lastReflowCols = cols;
+      lastCardRects = nextMap;
+      reflowSettleTimer = setTimeout(() => { reflowAnimating = false; captureReflowSnapshot(); }, 520);
+    } else if (!reflowAnimating) {
+      captureReflowSnapshot();
+    }
+  }).observe(grid);
+  scroller.addEventListener("scroll", () => { if (!drag && !reflowAnimating) captureReflowSnapshot(); }, { passive: true });
+}
+
+// 固定拖动期间的格位。卡片移动时只变换位置，落点不受动画影响。
+function moveCard(card, index) {
+  const items = cards();
+  const from = items.indexOf(card);
+  if (index === from || !items[index]) return;
+  const others = items.filter(item => item !== card);
+  const before = others.map(item => {
+    const rect = item.getBoundingClientRect();
+    item.getAnimations().forEach(animation => animation.cancel());
+    return rect;
+  });
+  if (index > from) items[index].after(card); else items[index].before(card);
+  if (reducedMotion.matches) return;
+  others.forEach((item, i) => {
+    const rect = item.getBoundingClientRect();
+    const x = before[i].left - rect.left, y = before[i].top - rect.top;
+    if (x || y) item.animate([{transform: `translate(${x}px, ${y}px)`}, {transform: "none"}],
+                             {duration: 170, easing: "ease-out"});
+  });
+}
+
+async function saveOrder(settled = Promise.resolve()) {
+  savingOrder = true;
+  const order = cards().map(card => card.dataset.card);
+  try {
+    const [saved] = await Promise.all([api("order", "POST", {order}), settled]);
+    const byId = new Map(STATE.cards.map(row => [row.id, row]));
+    STATE.cards = saved.order.filter(id => byId.has(id)).map(id => byId.get(id));
+    rendered = "";
+    $("#sort-status").textContent = T().orderStatus;
+  } catch (error) {
+    rendered = "";
+    toast(error.message);
+  } finally {
+    savingOrder = false;
+    render();
+    pull();
+  }
+}
+
+grid.addEventListener("pointerdown", event => {
+  const card = event.target.closest(".card");
+  const icon = event.target.closest(".provider-icon");
+  if (!card || savingOrder || drag || !event.isPrimary || event.button !== 0 ||
+      (!icon && (event.pointerType !== "mouse" || event.target.closest("button,input,a")))) return;
+  drag = {card, pointer: event.pointerId, startX: event.clientX, startY: event.clientY};
+  grid.setPointerCapture(event.pointerId);
+});
+
+grid.addEventListener("pointermove", event => {
+  if (!drag || drag.pointer !== event.pointerId) return;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  if (drag.preview) return;
+  if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 5) return;
+
+  const {card} = drag;
+  const rect = card.getBoundingClientRect();
+  const sr = scroller.getBoundingClientRect();
+  drag.original = cards().indexOf(card);
+  drag.slots = cards().map(item => {
+    const r = item.getBoundingClientRect();
+    return {
+      left: r.left, right: r.right,
+      top: r.top - sr.top + scroller.scrollTop,
+      bottom: r.bottom - sr.top + scroller.scrollTop
+    };
+  });
+  drag.offsetX = drag.startX - rect.left;
+  drag.offsetY = drag.startY - rect.top;
+  drag.preview = card.cloneNode(true);
+  drag.preview.classList.add("drag-preview");
+  drag.preview.removeAttribute("data-card");
+  drag.preview.setAttribute("aria-hidden", "true");
+  drag.preview.inert = true;
+  // 在插入 DOM 之前直接定位到当前鼠标坐标，避免第一帧从左上角飞入
+  Object.assign(drag.preview.style, {
+    left: "0", top: "0", width: `${rect.width}px`, height: `${rect.height}px`,
+    transform: `translate(${drag.x - drag.offsetX}px,${drag.y - drag.offsetY}px) scale(1.015)`
+  });
+  document.body.append(drag.preview);
+  grid.style.gridTemplateRows = getComputedStyle(grid).gridTemplateRows;
+  card.classList.add("dragging");
+  grid.classList.add("dragging");
+  dragFrame();
+});
+
+function dragFrame(now = performance.now()) {
+  if (!drag?.preview) return;
+  const {x, y, offsetX, offsetY, slots, card, preview} = drag;
+  preview.style.transform = `translate(${x - offsetX}px,${y - offsetY}px) scale(1.015)`;
+  const sr = scroller.getBoundingClientRect();
+  const topEdge = sr.top + 48, bottomEdge = sr.bottom - 48;
+  const elapsed = Math.min(50, Math.max(0, now - (drag.lastFrame ?? now)));
+  drag.lastFrame = now;
+  const edge = y < topEdge ? y - topEdge : Math.max(0, y - bottomEdge);
+  if (edge) {
+    const step = (drag.remainder || 0) + Math.max(-54, Math.min(54, edge)) * elapsed * .02;
+    const pixels = Math.trunc(step);
+    drag.remainder = step - pixels;
+    if (pixels) scroller.scrollBy(0, pixels);
+  } else drag.remainder = 0;
+  const pageY = y - sr.top + scroller.scrollTop;
+  const distance = r => Math.hypot(Math.max(r.left - x, x - r.right, 0),
+                                  Math.max(r.top - pageY, pageY - r.bottom, 0));
+  let nearest = 0;
+  for (let i = 1; i < slots.length; i++) {
+    if (distance(slots[i]) < distance(slots[nearest])) nearest = i;
+  }
+  moveCard(card, nearest);
+  drag.frame = requestAnimationFrame(dragFrame);
+}
+
+function finishDrag(commit) {
+  if (!drag) return;
+  const {card, pointer, preview, original, frame} = drag;
+  drag = null;
+  if (grid.hasPointerCapture(pointer)) grid.releasePointerCapture(pointer);
+  if (!preview) { render(); return; }
+  cancelAnimationFrame(frame);
+  if (!commit) moveCard(card, original);
+  const changed = cards().indexOf(card) !== original;
+  const start = preview.getBoundingClientRect();
+  grid.classList.remove("dragging");
+  grid.style.gridTemplateRows = "";
+  card.classList.remove("dragging");
+  preview.remove();
+  let settled = Promise.resolve();
+  if (!reducedMotion.matches) {
+    const end = card.getBoundingClientRect();
+    settled = card.animate([{transform: `translate(${start.left - end.left}px,${start.top - end.top}px)`,
+                   boxShadow: "0 20px 48px rgba(0,0,0,.6)", zIndex: 1}, {transform: "none"}],
+                 {duration: 190, easing: "ease-out"}).finished.catch(() => {});
+  }
+  settled.finally(captureReflowSnapshot);
+  if (commit && changed) saveOrder(settled);
+  else render();
+}
+
+grid.addEventListener("pointerup", event => {
+  if (event.pointerId !== drag?.pointer) return;
+  const r = grid.getBoundingClientRect();
+  const sr = scroller.getBoundingClientRect();
+  finishDrag(event.clientX >= r.left && event.clientX <= r.right &&
+             event.clientY >= Math.max(r.top, sr.top) && event.clientY <= Math.min(r.bottom, sr.bottom));
+});
+for (const name of ["pointercancel", "lostpointercapture"]) {
+  grid.addEventListener(name, event => {
+    if (event.pointerId === drag?.pointer) finishDrag(false);
+  });
+}
+window.addEventListener("blur", () => finishDrag(false));
+window.addEventListener("resize", () => finishDrag(false));
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape" && drag) { event.preventDefault(); finishDrag(false); return; }
+  if (dialog.open || historyDialog.open || updateDialog.open || sheet.open || drag) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.target.matches("input,textarea,select")) return;
+  if (event.key === "r" || event.key === "R") { event.preventDefault(); refreshAll(); }
+  else if (event.key === "n" || event.key === "N") { event.preventDefault(); openAccount(); }
+});
+grid.addEventListener("keydown", event => {
+  if (!event.target.matches("[data-card]") || savingOrder || drag) return;
+  const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+  const steps = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns};
+  if (!(event.key in steps)) return;
+  event.preventDefault();
+  const card = event.target.closest(".card"), items = cards();
+  const index = items.indexOf(card) + steps[event.key];
+  if (!items[index]) return;
+  moveCard(card, index);
+  event.target.focus({preventScroll: true});
+  saveOrder();
+});
+
+setInterval(() => {
+  document.querySelectorAll("[data-updated]").forEach(el => {
+    const ts = Number(el.dataset.updated);
+    if (ts && !el.closest(".card")?.querySelector(".dot.load")) el.textContent = fmtAgo(ts);
+  });
+  document.querySelectorAll("[data-reset-text]").forEach(el => {
+    const ts = Number(el.dataset.resetText);
+    if (ts) el.textContent = fmtLeft(ts);
+  });
+}, 1000);
+setInterval(pull, 1600);
+applyStaticI18n();
+pull();
+</script>
+</body>
+</html>

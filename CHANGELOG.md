@@ -1,5 +1,35 @@
 # 更新记录
 
+## 1.2.3
+
+- 在「设置 → 启动与桌面 → 轮盘与浮窗」中切换经典、云瓷和夜航仪表。悬停时图标放大，相邻图标让位，浮窗随光标切换。DeepSeek 按量付费直接显示余额。
+- 同一提供商可添加多个账号。在卡片中编辑用户名、重新登录或更换账号，拖动卡片即可同步调整轮盘顺序。
+- 火山方舟的 Agent Plan 和 Coding Plan 分卡显示。百炼支持控制台登录和套餐额度查询，改进 Grok 登录取消后的重试流程。
+- 优化主面板启动和首次淡入，改进任务栏最小化与恢复，以及不同缩放和刷新率下的动画。
+- 本机 API 增加会话校验，自动更新会验证下载包的 SHA-256，启动失败时可回退。
+
+## 1.1.3
+
+- 火山方舟分别查询个人版 Agent Plan 和 Coding Plan。两者同时存在时分别显示卡片，套餐标签保持单行。
+- Agent Plan 仅显示 5 小时、周和月额度，不显示消费情况。
+- Codex 卡片和挂件使用 ChatGPT 官方图标。
+
+## 1.1.2
+
+- 网页授权统一为「重新登录 / 更换账号」。
+- 百炼显示官方 CLI 返回的 Token Plan、Coding Plan 和免费额度。火山引擎 IAM 子用户优先显示可读取的邮箱。
+- 火山引擎、DeepSeek 和百炼的账号配置增加官方查找入口。
+
+## 1.1.1
+
+- 卡片优先显示邮箱或可用用户名，支持在「编辑配置」中自定义名称、重新登录或更换账号。
+- 卡片增加六家提供商图标，支持拖动整张卡片。窗口宽度变化时按可用空间切换列数，长文本完整换行显示。
+
+## 1.1.0
+
+- 六家提供商支持多个独立账号，点击右下角加号添加，旧版卡片和顺序自动迁移。
+- 系统设置包含开机自启、挂件和刷新间隔。卡片支持拖动预览、落位动画和方向键排序。
+
 ## 1.0.3
 
 - Gemini 改用官方 Antigravity CLI 的 `agy usage --json` 查询 5 小时和周额度以及重置时间。查询完成即退出，60 秒内复用成功结果。
@@ -9,7 +39,7 @@
 ## 1.0.2
 
 - Grok 登录过期时自动续期。访问令牌过期，或计费接口返回 401/403 时，按官方 Grok CLI 的方式向签发方续期，把轮换后的会话写回本机登录文件，然后重试。同一时刻只有一个进程能续期（`auth.json.lock`），避免把一次性的刷新凭据用掉两次、把 CLI 登录一起废掉。通常不用再登录。
-- 续期失败时，卡片和设置里有「重新登录」。它会打开可见的终端并运行 `grok login`（浏览器授权），成功后自动再取额度。「重取」只重复刚才的请求，救不了已经失效的登录。
+- 续期失败时，卡片和设置里有「重新登录」。它会打开可见的终端并运行 `grok login`（浏览器授权），成功后自动再取额度。「刷新」只重复刚才的请求，救不了已经失效的登录。
 - 找不到 `grok` 命令时会说明原因，而不是悄悄失败。除了 PATH，还会查找用户目录下的 `.grok\bin`（官方安装位置；桌面程序有时继承不到安装后才加上的 PATH）。
 - 包含 1.0.1 的开机自启修复。便携 zip 仍然只有 `QuotaBoard.exe`、`README.md`、`CHANGELOG.md`、`LICENSE`。
 
@@ -33,7 +63,7 @@
 ## 1.0.2
 
 - Renew an expired Grok sign-in automatically. When the access token is expired, or the billing call returns 401/403, QuotaBoard refreshes it the way the official Grok CLI does, writes the rotated session back, and retries. A lock file keeps two processes from spending the same one-time refresh credential. A new sign-in is usually unnecessary.
-- If renewal cannot succeed, the card and Settings offer 「重新登录」. That opens a visible terminal running `grok login` (browser sign-in) and fetches quota again after it succeeds. 「重取」 only repeats the last request.
+- If renewal cannot succeed, the card and Settings offer 「重新登录」. That opens a visible terminal running `grok login` (browser sign-in) and fetches quota again after it succeeds. 「刷新」 only repeats the last request.
 - A missing `grok` command is reported in Chinese instead of failing silently. The lookup checks PATH and `%USERPROFILE%\.grok\bin`, where the official installer places `grok.exe`.
 - Includes the 1.0.1 start-with-Windows fix. The portable zip is still only `QuotaBoard.exe`, `README.md`, `CHANGELOG.md`, and `LICENSE`.
 
