@@ -192,6 +192,8 @@ try {
 
 class Updater:
     def __init__(self) -> None:
+        self._check_after = 0.0
+        self._release_until = 0.0
         self._lock = threading.Lock()
         self._state: dict = {
             "current": VERSION,
@@ -258,6 +260,14 @@ class Updater:
         if resp.status_code == 404:
             return {"no_release": True}
         if resp.status_code in (403, 429):
+            headers = resp.headers
+            retry = headers.get("Retry-After", "")
+            reset = headers.get("X-RateLimit-Reset", "")
+            delay = int(retry) if retry.isdecimal() else 60
+            if headers.get("X-RateLimit-Remaining") == "0" and reset.isdecimal():
+                delay = max(delay, int(reset) - time.time() + 1)
+            with self._lock:
+                self._check_after = time.monotonic() + min(7200, max(60, delay))
             raise RuntimeError("GitHub API 请求频率受限，请稍后再试")
         resp.raise_for_status()
         return resp.json() or {}
@@ -266,6 +276,9 @@ class Updater:
         with self._lock:
             if self._state["stage"] in ("checking", "downloading", "extracting", "installing"):
                 return dict(self._state)
+            if time.monotonic() < self._check_after:
+                return dict(self._state)
+            self._check_after = time.monotonic() + 30
             self._state["checking"] = True
             self._state["stage"] = "checking"
             self._state["error"] = ""
@@ -278,6 +291,12 @@ class Updater:
             except Exception as exc:
                 web_err = exc
             web_tag = str((data or {}).get("tag_name", ""))
+            # Reuse the verified asset metadata only while the release tag still matches.
+            with self._lock:
+                if (web_tag.removeprefix("v") == self._state["latest"]
+                        and self._state["asset_url"] and time.monotonic() < self._release_until):
+                    self._state.update(checking=False, stage="idle", checked_at=time.time())
+                    return dict(self._state)
             if data is None or data.get("no_release") or is_newer(web_tag, VERSION):
                 try:
                     data = self._fetch_latest_via_api(timeout)
@@ -307,6 +326,7 @@ class Updater:
             asset = _verified_asset(tag, data.get("assets") or [])
             avail = is_newer(clean_ver, VERSION)
             with self._lock:
+                self._release_until = time.monotonic() + 600 if asset else 0.0
                 self._state.update(
                     checking=False,
                     stage="idle",
@@ -328,6 +348,7 @@ class Updater:
                     checking=False,
                     stage="error",
                     available=False,
+                    latest="",
                     asset_name="",
                     asset_url="",
                     asset_size=0,
@@ -412,7 +433,7 @@ class Updater:
             with self._lock:
                 self._state["stage"] = "installing"
 
-            creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+            # DETACHED_PROCESS can make Windows PowerShell exit before running -File.
             powershell = pathlib.Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
             helper = subprocess.Popen(
                 [
@@ -429,7 +450,8 @@ class Updater:
                     "-ErrorPath", str(error_path),
                 ],
                 env=cli_env(), close_fds=True,
-                creationflags=creation_flags,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             )
 
             armed = stage_dir / "armed"
@@ -437,7 +459,9 @@ class Updater:
             while not armed.is_file() and helper.poll() is None and time.monotonic() < deadline:
                 time.sleep(0.05)
             if not armed.is_file() or helper.poll() is not None:
-                raise RuntimeError("更新助手未就绪，应用将保持运行")
+                code = helper.poll()
+                reason = "启动超时" if code is None else f"脚本提前退出，退出码 {code}"
+                raise RuntimeError(f"更新助手未就绪（{reason}），应用将保持运行")
             if callable(ON_BEFORE_UPDATE_EXIT[0]):
                 try:
                     ON_BEFORE_UPDATE_EXIT[0]()

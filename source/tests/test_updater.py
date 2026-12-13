@@ -1,12 +1,61 @@
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 import zipfile
 
 from app import updater
 
 
 class UpdaterTests(unittest.TestCase):
+    def test_reuses_asset_only_for_same_release(self):
+        u = updater.Updater()
+        tag = "v99.0.0"
+        asset = {"name": "QuotaBoard.exe", "size": 3000000, "digest": "sha256:" + "a"*64,
+                 "browser_download_url": f"{updater.REPO_URL}/releases/download/{tag}/QuotaBoard.exe"}
+        with patch.object(u, "_fetch_latest_via_web", return_value={"tag_name": tag}) as web, \
+             patch.object(u, "_fetch_latest_via_api", return_value={"tag_name": tag, "assets": [asset]}) as api, \
+             patch.object(updater.time, "monotonic", return_value=100) as now:
+            for _ in range(8):
+                self.assertEqual(u.check()["asset_name"], "QuotaBoard.exe")
+            self.assertEqual(web.call_count, 1)
+            now.return_value = 145
+            self.assertTrue(u.check()["available"])
+            self.assertEqual(api.call_count, 1)
+            now.return_value = 190
+            web.return_value = api.return_value = {"tag_name": "v99.0.1"}
+            self.assertEqual(u.check()["asset_name"], "")
+            self.assertEqual(api.call_count, 2)
+
+    def test_honors_rate_limit(self):
+        u = updater.Updater()
+        response = Mock(status_code=429, headers={"Retry-After": "300"})
+        with patch.object(u, "_fetch_latest_via_web", return_value={"tag_name": "v99.0.0"}), \
+             patch.object(updater.requests, "get", return_value=response) as get, \
+             patch.object(updater.time, "monotonic", return_value=100) as now:
+            self.assertIn("GitHub API", u.check()["error"])
+            now.return_value = 399
+            self.assertEqual(u.check()["stage"], "error")
+            self.assertEqual(get.call_count, 1)
+            now.return_value = 401
+            u.check()
+            self.assertEqual(get.call_count, 2)
+
+    @unittest.skipUnless(hasattr(updater.subprocess, "CREATE_NO_WINDOW"), "Windows only")
+    def test_helper_executes_script_before_exit(self):
+        u = updater.Updater()
+        with tempfile.TemporaryDirectory() as temp, \
+             patch.object(updater.sys, "executable", str(pathlib.Path(temp) / "QuotaBoard.exe")), \
+             patch.object(updater.config, "DATA", pathlib.Path(temp)), \
+             patch.object(updater, "restrict"), patch.object(updater, "verify_signature"), \
+             patch.object(updater, "_asset_response") as fetch, \
+             patch.object(updater, "_build_updater_ps1", return_value='exit 17'):
+            blob = b"MZ" + bytes(1000000)
+            fetch.return_value.__enter__.return_value.iter_content.return_value = [blob]
+            u._run_install("https://example.test/v2.0.0/QuotaBoard.exe", "QuotaBoard.exe",
+                           "sha256:" + updater.hashlib.sha256(blob).hexdigest(), len(blob))
+            self.assertIn("退出码 17", u.status()["error"])
+
     def test_version_comparison(self):
         self.assertTrue(updater.is_newer("v1.1.4", "1.1.3"))
         self.assertTrue(updater.is_newer("1.2.0", "1.1.3"))

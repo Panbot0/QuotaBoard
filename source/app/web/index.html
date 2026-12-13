@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>额度看板 1.2.6</title>
+<title>额度看板 1.2.7</title>
 <script>
 const QB_SESSION = (() => {
   const token = new URLSearchParams(location.hash.slice(1)).get("session");
@@ -897,6 +897,7 @@ window.__prefetchedState = fetch("/api/state", {
     background:linear-gradient(145deg,rgba(95,211,154,.18),rgba(167,139,250,.22));
     border:1px solid rgba(255,255,255,.15);color:#6ee7b7;
   }
+  .upd-badge .boot-spinner{width:20px;height:20px;border-width:2.5px;animation-timing-function:linear}
   .upd-ver-line{font-size:14.5px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums}
   .upd-sub{font-size:11.5px;color:var(--dim);margin-top:2px}
   .upd-notes{
@@ -984,7 +985,7 @@ window.__prefetchedState = fetch("/api/state", {
         <button type="button" class="ver" id="ver-btn" title="点击检查更新" aria-label="检查更新">
           <span class="ver-dot" aria-hidden="true"></span>
           <span class="ver-spin" aria-hidden="true"></span>
-          <span id="ver-label">v1.2.6</span>
+          <span id="ver-label">v1.2.7</span>
         </button>
         <button type="button" class="ver-gh" id="github-btn" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1381,7 +1382,7 @@ function trDynamic(val) {
 function applyStaticI18n() {
   const t = T();
   document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
-  document.title = `${t.appName} 1.2.6`;
+  document.title = `${t.appName} 1.2.7`;
   const bt = $("#brand-title"); if (bt) bt.textContent = t.appName;
   const wc = $(".win-controls"); if (wc) wc.setAttribute("aria-label", t.winControls);
   const wmin = $("#win-min"); if (wmin) { wmin.title = t.winMin; wmin.setAttribute("aria-label", t.winMin); }
@@ -1459,9 +1460,9 @@ function syncVersionBadge(info = UPDATE_INFO) {
     btn.title = t.updChecking;
   } else if (avail) {
     lbl.textContent = t.verUpdateLabel(info.latest);
-    btn.title = t.updAvailTitle(info.current || "1.2.6", info.latest);
+    btn.title = t.updAvailTitle(info.current || "1.2.7", info.latest);
   } else {
-    lbl.textContent = "v1.2.6";
+    lbl.textContent = "v1.2.7";
     btn.title = t.verCheckTitle;
   }
 }
@@ -1470,31 +1471,32 @@ function renderUpdateModal(info) {
   const t = T();
   const box = $("#update-content");
   if (!box) return;
-  const cur = info?.current || "1.2.6";
+  const cur = info?.current || "1.2.7";
   const stage = info?.stage || "idle";
 
-  if (stage === "checking" || info?.checking) {
-    box.innerHTML = `<div class="upd-hero">
-      <div class="upd-badge"><div class="boot-spinner" style="width:20px;height:20px;border-width:2.5px"></div></div>
-      <div><div class="upd-ver-line">${esc(t.updChecking)}</div><div class="upd-sub">v${esc(cur)} · ${esc(info?.repo || "Panbot0/QuotaBoard")}</div></div>
-    </div>`;
-    return;
-  }
-
-  if (stage === "downloading" || stage === "extracting" || stage === "installing") {
+  const checking = stage === "checking" || info?.checking;
+  if (checking || ["downloading", "extracting", "installing"].includes(stage)) {
+    if (!box.querySelector(".upd-prog-wrap")) {
+      box.innerHTML = `<div class="form-fields">
+        <div class="upd-hero">
+          <div class="upd-badge"><div class="boot-spinner"></div></div>
+          <div><div class="upd-ver-line"></div><div class="upd-sub"></div></div>
+        </div>
+        <div class="upd-prog-wrap">
+          <div class="upd-prog-head"><span></span><span></span></div>
+          <div class="upd-prog-track"><div class="upd-prog-fill"></div></div>
+        </div>
+      </div>`;
+    }
     const stageText = stage === "downloading" ? t.updDownloading : stage === "extracting" ? t.updExtracting : t.updInstalling;
-    const pct = Math.max(0, Math.min(100, Number(info?.progress || 0)));
-    const bytesText = info?.total ? `${fmtBytes(info.downloaded)} / ${fmtBytes(info.total)}` : `${pct}%`;
-    box.innerHTML = `<div class="form-fields">
-      <div class="upd-hero">
-        <div class="upd-badge"><div class="boot-spinner" style="width:20px;height:20px;border-width:2.5px"></div></div>
-        <div><div class="upd-ver-line">${esc(t.updAvailTitle(cur, info?.latest || ""))}</div><div class="upd-sub">${esc(stageText)}</div></div>
-      </div>
-      <div class="upd-prog-wrap">
-        <div class="upd-prog-head"><span>${esc(stageText)}</span><span>${esc(stage === "downloading" ? `${pct}% · ${bytesText}` : `${pct}%`)}</span></div>
-        <div class="upd-prog-track"><div class="upd-prog-fill" style="width:${pct}%"></div></div>
-      </div>
-    </div>`;
+    $(".upd-ver-line", box).textContent = checking ? t.updChecking : t.updAvailTitle(cur, info.latest || "");
+    $(".upd-sub", box).textContent = checking ? `v${cur} · ${info.repo || "Panbot0/QuotaBoard"}` : stageText;
+    $(".upd-prog-wrap", box).style.display = checking ? "none" : "";
+    const pct = Math.max(0, Math.min(100, Number(info.progress || 0)));
+    $(".upd-prog-head span", box).textContent = stageText;
+    $(".upd-prog-head span:last-child", box).textContent = stage === "downloading" && info.total
+      ? `${pct}% · ${fmtBytes(info.downloaded)} / ${fmtBytes(info.total)}` : `${pct}%`;
+    $(".upd-prog-fill", box).style.width = `${pct}%`;
     return;
   }
 
@@ -1533,6 +1535,10 @@ function renderUpdateModal(info) {
         }
       };
     }
+  } else if (updateError) {
+    box.innerHTML = `${errHtml}<div class="actions">
+      <button type="button" id="upd-recheck">${esc(t.updRecheckBtn)}</button>
+    </div>`;
   } else {
     box.innerHTML = `<div class="form-fields">
       <div class="upd-hero">
@@ -1553,40 +1559,43 @@ function renderUpdateModal(info) {
 }
 
 function startUpdatePolling() {
-  clearInterval(updatePollTimer);
-  updatePollTimer = setInterval(async () => {
+  if (updatePollTimer) return;
+  async function poll() {
     try {
       UPDATE_INFO = await api("update/status");
       syncVersionBadge(UPDATE_INFO);
       if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
       if (!["checking", "downloading", "extracting", "installing"].includes(UPDATE_INFO.stage)) {
-        clearInterval(updatePollTimer);
         updatePollTimer = 0;
+        return;
       }
     } catch (_) {
       // 旧进程退出进入替换安装阶段时连接会断开，属正常现象
     }
-  }, 300);
+    updatePollTimer = setTimeout(poll, 300);
+  }
+  updatePollTimer = setTimeout(poll, 300);
 }
 
 async function checkForUpdates() {
   $("#update-title").textContent = T().updDialogTitle;
   openDialog(updateDialog);
-  if (UPDATE_INFO && ["downloading", "extracting", "installing"].includes(UPDATE_INFO.stage)) {
+  if (UPDATE_INFO && ["checking", "downloading", "extracting", "installing"].includes(UPDATE_INFO.stage)) {
     renderUpdateModal(UPDATE_INFO);
     startUpdatePolling();
     return;
   }
-  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.6" }), checking: true, stage: "checking", error: "" };
+  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.7" }), checking: true, stage: "checking", error: "" };
   syncVersionBadge(UPDATE_INFO);
   renderUpdateModal(UPDATE_INFO);
   try {
     UPDATE_INFO = await api("update/check", "POST");
   } catch (err) {
-    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.6" }), checking: false, stage: "error", error: err.message };
+    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.7" }), checking: false, stage: "error", error: err.message };
   }
   syncVersionBadge(UPDATE_INFO);
   if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
+  if (UPDATE_INFO.checking) startUpdatePolling();
 }
 
 const SVG = {
@@ -1934,7 +1943,7 @@ async function pull() {
         rendered = "";
       }
       if (state.update) {
-        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.6" }), ...state.update };
+        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.7" }), ...state.update };
         syncVersionBadge(UPDATE_INFO);
       }
       STATE = state;
