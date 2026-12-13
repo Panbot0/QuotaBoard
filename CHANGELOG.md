@@ -1,5 +1,10 @@
 # 更新记录
 
+## 1.2.6
+
+- 修复 Windows 开机静默启动时任务栏残留无响应图标的问题。后台启动仅运行托盘、额度刷新和已启用的桌面轮盘，首次从托盘打开看板时才创建主窗口。
+- 正常双击启动、最小化和关闭到托盘的操作保持不变。
+
 ## 1.2.5
 
 - Windows x64 用户可直接下载并运行 [QuotaBoard.exe](https://github.com/Panbot0/QuotaBoard/releases/download/v1.2.5/QuotaBoard.exe)，无需解压或安装 Python。

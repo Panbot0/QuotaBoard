@@ -1,6 +1,6 @@
 # QuotaBoard
 
-**v1.2.5 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
+**v1.2.6 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
 [**直接下载 QuotaBoard.exe（Windows x64）**](https://github.com/Panbot0/QuotaBoard/releases/latest/download/QuotaBoard.exe) · [全部发行记录](https://github.com/Panbot0/QuotaBoard/releases)
 
@@ -16,9 +16,11 @@
 
 图中的账号、额度与余额均为示例数据。
 
-## v1.2.5 更新内容
+## v1.2.6 更新内容
 
-- Windows x64 用户可直接下载并运行 [QuotaBoard.exe](https://github.com/Panbot0/QuotaBoard/releases/download/v1.2.5/QuotaBoard.exe)，无需解压或安装 Python。
+- 修复 Windows 开机静默启动时任务栏出现无响应图标的问题。从托盘首次打开看板时才创建主窗口，后台刷新和桌面轮盘照常运行。
+
+- Windows x64 用户可直接下载并运行 [QuotaBoard.exe](https://github.com/Panbot0/QuotaBoard/releases/download/v1.2.6/QuotaBoard.exe)，无需解压或安装 Python。
 - 内置更新优先识别 QuotaBoard.exe，兼容带版本号的 EXE 和旧格式 ZIP。安装前校验文件大小、SHA-256 和 Ed25519 签名，EXE 签名同时绑定版本号。
 - 此次保留 ZIP 供 v1.2.4 等旧客户端自动升级。手动安装只需 EXE，无需下载 .sig 文件。
 
@@ -106,11 +108,13 @@ python source/scripts/pack_portable.py
 
 # English
 
-**v1.2.5 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+**v1.2.6 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
 
 [Preview the dashboard and all three widget themes](#界面预览) with sample accounts and quotas.
 
-## Direct downloads in v1.2.5
+## What's new in v1.2.6
+
+Windows sign-in now starts QuotaBoard in the tray without leaving an unresponsive taskbar button. The dashboard is created when you first open it from the tray. Background refresh and desktop gauges continue to work.
 
 [Download QuotaBoard.exe for Windows x64](https://github.com/Panbot0/QuotaBoard/releases/latest/download/QuotaBoard.exe). Run it in a writable folder. To upgrade manually, quit the app from the tray and replace the executable, keeping the data folder. Updates now prefer the signed EXE. A compatibility ZIP is still available for older clients.
 

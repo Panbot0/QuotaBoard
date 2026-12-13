@@ -481,6 +481,22 @@ def main() -> None:
         if startup_settings["widget"].get("enabled"):
             schedule_widget()
 
+    def watch_quit():
+        runtime.QUIT.wait()
+        _instant_hide_all_ui()
+        os._exit(0)
+
+    threading.Thread(target=watch_quit, daemon=True).start()
+    if args.background:
+        # WinForms calls Show even for hidden windows. Wait on the UI thread
+        # until the tray requests a dashboard, without creating a native form.
+        open_requested = threading.Event()
+        _window_actions["show"] = open_requested.set
+        start_desktop_services()
+        mark_update_ready()
+        open_requested.wait()
+        startup_settings = config.load()
+
     try:
         import webview
     except Exception:
@@ -645,7 +661,6 @@ def main() -> None:
                 except Exception:
                     pass
 
-        _window_actions["show"] = _show_window_fade
         _window_actions["hide_instant"] = _hide_window_instant
 
         def _set_corner_preference(win_obj, pref: int) -> None:
@@ -806,6 +821,7 @@ def main() -> None:
                                     js_api=win_api,
                                     hidden=True)
         _window[0] = win
+        _window_actions["show"] = _show_window_fade
 
         def _apply_language(lang: str) -> None:
             try:
@@ -855,8 +871,6 @@ def main() -> None:
                 install_frame(hwnd)
 
         win.events.before_show += before_show
-        if args.background:
-            win.events.loaded += mark_update_ready
         win.events.shown += on_shown
         win.events.maximized += on_maximized
         win.events.restored += on_restored
@@ -879,26 +893,14 @@ def main() -> None:
             return False  # 阻止真正关闭，淡出后缩到托盘
 
         win.events.closing += on_closing
-        if args.background:
-            start_desktop_services()
-
-        def watch_quit():
-            runtime.QUIT.wait()
-            _instant_hide_all_ui()
-            os._exit(0)
-
-        threading.Thread(target=watch_quit, daemon=True).start()
         try:
-            webview.start(func=None if args.background else _show_window_fade,
-                          debug=False, icon=str(icon_file()))
+            webview.start(func=_show_window_fade, debug=False, icon=str(icon_file()))
         except Exception as exc:
             print(f"Desktop startup failed: {type(exc).__name__}", file=sys.stderr)
-            if not args.background:
-                _dashboard_error(retry=False)
+            _dashboard_error(retry=False)
             sys.exit(1)
     else:
-        if not args.background:
-            _dashboard_error(retry=False)
+        _dashboard_error(retry=False)
         sys.exit(1)
 
 
