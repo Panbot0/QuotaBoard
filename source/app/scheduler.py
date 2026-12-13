@@ -5,7 +5,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from . import accounts, config, store
+from . import accounts, config, i18n, store
 from .providers import fetch_one, gemini
 
 
@@ -115,9 +115,9 @@ class Scheduler:
                         store.record(card, accounts.history_key(row, card["id"]))
                     except Exception:
                         pass
-                    self._maybe_alert(card)
+                    self._maybe_alert(card, cfg.get("language"))
 
-    def _maybe_alert(self, res: dict) -> None:
+    def _maybe_alert(self, res: dict, lang: str | None = None) -> None:
         if not self.notify:
             return
         hot = [w for w in (res.get("windows") or []) if (w.get("used") or 0) >= 90]
@@ -128,9 +128,12 @@ class Scheduler:
             return
         self._alerted[res["id"]] = now
         w = hot[0]
-        name = res["name"]
+        name = i18n.tr_provider(res.get("provider", ""), res["name"], lang)
+        label = i18n.tr_text(w["label"], lang)
+        used = f"{w['used']:.0f}%"
+        message = f"{name} · {label} · {used} used" if i18n.norm_lang(lang) == "en" else f"{name} {label} 已用 {used}"
         try:
-            self.notify(f"{name} {w['label']} 已用 {w['used']:.0f}%", name)
+            self.notify(message, name)
         except Exception:
             pass
 

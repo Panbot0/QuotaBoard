@@ -853,7 +853,7 @@ class DesktopWidget(threading.Thread):
             blabel = i18n.tr_text(b["label"], lang)
             lines.append((f"{blabel}  {b['amount']} {b['currency']}", ink, gap))
         if r.get("error"):
-            lines.append((r["error"][:60], "#e5645c", gap))
+            lines.append((i18n.tr_text(r["error"], lang)[:160], "#e5645c", gap))
         if len(lines) == 1:
             lines.append((i18n.tr_text(r.get("note") or "暂无数据", lang), ink, gap))
 

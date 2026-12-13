@@ -8,6 +8,7 @@ import secrets
 import subprocess
 import threading
 import time
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -86,10 +87,16 @@ def _startup() -> None:
     scheduler.start()
 
 
+@lru_cache(maxsize=1)
+def _dashboard_html() -> bytes:
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    messages = json.dumps(i18n.EXACT_EN, ensure_ascii=False).replace("<", "\\u003c")
+    return page.replace("/* messages-en */ {}", messages, 1).encode("utf-8")
+
+
 @app.get("/")
 def index():
-    return FileResponse(WEB / "index.html", media_type="text/html",
-                        headers={"Cache-Control": "no-store"})
+    return Response(_dashboard_html(), media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/assets/providers/{provider}.png")

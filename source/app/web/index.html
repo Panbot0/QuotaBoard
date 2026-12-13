@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>额度看板 1.2.8</title>
+<title>额度看板 1.2.9</title>
 <script>
 const QB_SESSION = (() => {
   const token = new URLSearchParams(location.hash.slice(1)).get("session");
@@ -985,7 +985,7 @@ window.__prefetchedState = fetch("/api/state", {
         <button type="button" class="ver" id="ver-btn" title="点击检查更新" aria-label="检查更新">
           <span class="ver-dot" aria-hidden="true"></span>
           <span class="ver-spin" aria-hidden="true"></span>
-          <span id="ver-label">v1.2.8</span>
+          <span id="ver-label">v1.2.9</span>
         </button>
         <button type="button" class="ver-gh" id="github-btn" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1308,60 +1308,14 @@ const I18N = {
 const T = () => I18N[LANG] || I18N.zh;
 const providerName = (id, fallback = "") => T().providers[id] || fallback || id;
 
-const DYN_EN_EXACT = {
-  "5 小时": "5 Hours", "2 小时": "2 Hours", "7 天": "7 Days", "7 天窗口": "7-Day Window",
-  "5 小时额度": "5-Hour Quota", "本周额度": "Weekly Quota", "本月额度": "Monthly Quota",
-  "本周": "Weekly", "本月": "Monthly", "本周期": "Current Cycle", "窗口": "Window", "额度": "Quota",
-  "按量付费": "Pay-as-you-go", "订阅": "Subscription", "免费额度": "Free Tier",
-  "预付费余额": "Prepaid Balance", "账户余额": "Account Balance", "账户可用余额": "Available Balance",
-  "额外额度（credits）": "Extra Credits", "额度重置券": "Reset Passes",
-  "免费额度模型": "Free-Tier Models", "其中已动用": "Active Models", "Claude / GPT 模型": "Claude / GPT Models",
-  "窗口未开始计时": "Window not started", "订阅额度按周期重置": "Resets each billing cycle",
-  "DeepSeek 只提供余额，没有用量百分比接口": "DeepSeek provides balance data only; percentage quota API is unavailable.",
-  "填入 DeepSeek API Key 后可查余额": "Enter your DeepSeek API Key to fetch balance.",
-  "填入只读 AccessKey/SecretKey 后可查套餐额度与余额": "Enter read-only AccessKey & SecretKey to fetch plan quota and balance.",
-  "API Key 无效或已撤销": "API Key is invalid or revoked.",
-  "账户余额不足，接口标记为不可用": "Insufficient account balance.",
-  "接口返回里没有余额字段": "No balance field returned by API.",
-  "还没有 Codex 会话，请打开「编辑配置」登录": "No Codex session yet. Open Edit to sign in.",
-  "令牌已过期，请在「编辑配置」中重新登录": "Session token expired. Please sign in again in Edit.",
-  "当前窗口已用满，等重置或换模型": "Current window exhausted. Wait for reset or switch models.",
-  "请在「编辑配置」中用 Google 账号登录": "Sign in with your Google account in Edit.",
-  "请先安装 Antigravity CLI 1.5.22 或更新版本": "Install Antigravity CLI 1.5.22 or newer first.",
-  "未找到 Antigravity CLI，请安装 1.5.22 或更新版本": "Antigravity CLI not found. Install version 1.5.22 or newer.",
-  "更新清单无效，已停止更新": "Invalid update manifest. Update stopped.",
-  "无法识别 GitHub 最新发行版本": "Could not identify the latest GitHub release.",
-  "请将 Antigravity CLI 更新到 1.5.22 或更新版本": "Update Antigravity CLI to 1.5.22 or newer.",
-  "Antigravity CLI 查询超时": "Antigravity CLI request timed out.",
-  "Antigravity CLI 没有返回 Gemini 额度": "Antigravity CLI returned no Gemini quota.",
-  "Antigravity CLI 没有返回有效的额度数据": "Antigravity CLI returned invalid quota data.",
-  "无法启动 Antigravity CLI": "Unable to launch Antigravity CLI.",
-  "还没有 Grok 登录": "No Grok session found. Open Edit to sign in.",
-  "还没有 Grok 会话，请打开「编辑配置」登录": "No Grok session yet. Open Edit to sign in.",
-  "登录已过期": "Session expired.",
-  "登录已失效，自动续期后仍然无法读取额度。请在「编辑配置」中重新登录。": "Session expired and auto-renewal failed. Please sign in again in Edit.",
-  "Grok 已登录，但当前授权缺少 Grok CLI 额度查询权限。请在「编辑配置」中重新授权。": "Signed in to Grok. This authorization lacks Grok CLI quota access. Please authorize again in Edit.",
-  "登录已失效，自动续期被拒绝。请在「编辑配置」中重新登录，并在浏览器完成授权。": "Session expired; renewal was rejected. Sign in again in Edit.",
-  "当前账号没有可显示的订阅额度或免费额度。": "No active subscription or free-tier quota found for this account.",
-  "百炼 CLI 将使用 Token Plan profile 查询额度。": "Bailian CLI will query quota using the Token Plan profile.",
-  "请先安装或更新百炼 CLI（npm i -g bailian-cli）。": "Install or update Bailian CLI first (npm i -g bailian-cli).",
-  "Agent Plan 额度暂未查到": "Agent Plan quota unavailable.",
-  "Coding Plan 额度暂未查到": "Coding Plan quota unavailable.",
-  "接口通了但没有返回套餐、余额或账单数据": "Connected, but no plan, balance, or billing data was returned.",
-  "GitHub 请求频率受限，请稍后再试": "GitHub rate limit reached. Please try again later.",
-  "检查更新失败，请检查网络连接": "Update check failed. Please check your network connection.",
-  "当前已是最新版本": "You are already on the latest version.",
-  "该版本未提供可自动下载的 Windows 安装包": "No downloadable Windows package was found in this release.",
-  "源码开发模式不支持自动覆盖安装，请前往 GitHub Release 下载": "Auto-install is only available in the packaged exe. Download from GitHub Releases.",
-  "更新包中未找到 QuotaBoard.exe": "QuotaBoard.exe was not found inside the update archive.",
-  "下载的安装文件校验失败，请重试": "Downloaded package verification failed. Please retry.",
-  "下载重定向地址不受信任": "Download redirect host is not trusted.",
-};
+const DYN_EN_EXACT = /* messages-en */ {};
 function trDynamic(val) {
   if (val == null || val === "") return "";
   const s = String(val);
   if (LANG !== "en") return s;
-  if (DYN_EN_EXACT[s]) return DYN_EN_EXACT[s];
+  if (Object.hasOwn(DYN_EN_EXACT, s)) return DYN_EN_EXACT[s];
+  const install = "请先安装或更新百炼 CLI（npm i -g bailian-cli）。";
+  if (s.startsWith(install)) return DYN_EN_EXACT[install] + " " + trDynamic(s.slice(install.length));
   let m;
   if ((m = s.match(/^(\d+(?:\.\d+)?)\s*小时窗口$/))) return `${m[1]}-Hour Window`;
   if ((m = s.match(/^(\d+(?:\.\d+)?)\s*小时$/))) return `${m[1]} Hours`;
@@ -1374,17 +1328,37 @@ function trDynamic(val) {
   if ((m = s.match(/^充值\s*(.+?)\s*·\s*赠送\s*(.+)$/))) return `Top-up ${m[1]} · Bonus ${m[2]}`;
   if ((m = s.match(/^现金\s*(.+)$/))) return `Cash ${m[1]}`;
   if ((m = s.match(/^剩余\s*(\d+(?:\.\d+)?)%$/))) return `${m[1]}% left`;
+  if ((m = s.match(/^Token Plan · (\d+) (小时|天|周|月)$/))) {
+    const unit = {小时:"hour", 天:"day", 周:"week", 月:"month"}[m[2]];
+    return 'Token Plan · ' + m[1] + ' ' + unit + (m[1] === "1" ? "" : "s");
+  }
+  if ((m = s.match(/^(暂未查到|未能读取) ([^。]+)(?:。.*)?$/))) {
+    const items = m[2].split("、").map(trDynamic).join(", ");
+    return m[1] === "暂未查到" ? "Temporarily unavailable: " + items
+      : "Could not load " + items + ". Refresh later or check the Bailian console.";
+  }
+  if ((m = s.match(/^Antigravity CLI 查询失败（退出码 (-?\d+)）$/))) return "Antigravity CLI query failed (exit code " + m[1] + ").";
+  if ((m = s.match(/^更新助手未就绪（脚本提前退出，退出码 (-?\d+)），应用将保持运行$/))) return "The update helper exited early (code " + m[1] + "). QuotaBoard will stay open.";
+  if ((m = s.match(/^本周\s*(\d+(?:\.\d+)?%)$/))) return "Weekly " + m[1];
+  if ((m = s.match(/^(.+ CNY)（(.+)）$/))) return m[1] + " (" + trDynamic(m[2]) + ")";
+  if ((m = s.match(/^bl 退出码 (-?\d+)$/))) return "Bailian CLI exit code " + m[1];
   if ((m = s.match(/^5h\s*(\d+%)\s*·\s*周\s*(\d+%)$/))) return `5h ${m[1]} · Wk ${m[2]}`;
   if ((m = s.match(/^(\d{4}-\d{2})\s*消费$/))) return `${m[1]} Spend`;
   if ((m = s.match(/^账号 ID\s*(.+)$/))) return `Account ID ${m[1]}`;
   if ((m = s.match(/^剩\s*(\d+(?:\.\d+)?)%(?:\s*·\s*(.+?)\s*到期)?$/))) return m[2] ? `${m[1]}% left · Exp ${m[2]}` : `${m[1]}% left`;
+  if (s.includes(" · ")) return s.split(" · ").map(trDynamic).join(" · ");
+  for (const [prefix, label] of [["余额接口未通：","Balance unavailable"],["账单接口未通：","Billing unavailable"],
+    ["无法发起 xAI 浏览器登录，请检查网络或代理：","Cannot start xAI sign-in. Check your network or proxy"],
+    ["下载安装失败：","Unable to download or install the update"]]) {
+    if (s.startsWith(prefix)) return label + ": " + s.slice(prefix.length);
+  }
   return s;
 }
 
 function applyStaticI18n() {
   const t = T();
   document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
-  document.title = `${t.appName} 1.2.8`;
+  document.title = `${t.appName} 1.2.9`;
   const bt = $("#brand-title"); if (bt) bt.textContent = t.appName;
   const wc = $(".win-controls"); if (wc) wc.setAttribute("aria-label", t.winControls);
   const wmin = $("#win-min"); if (wmin) { wmin.title = t.winMin; wmin.setAttribute("aria-label", t.winMin); }
@@ -1422,6 +1396,7 @@ function applyStaticI18n() {
   const supt = $("#sw-autoupdate-title"); if (supt) supt.textContent = t.swAutoUpdateTitle;
   const supd = $("#sw-autoupdate-desc"); if (supd) supd.textContent = t.swAutoUpdateDesc;
   const sr = $("#sec-refresh-label"); if (sr) sr.textContent = t.secRefresh;
+  $("#minute-presets").setAttribute("aria-label", t.secRefresh);
   const lm = $("#lbl-minutes"); if (lm) lm.textContent = t.lblMinutes;
   document.querySelectorAll("#minute-presets .preset-btn").forEach(b => { b.textContent = t.minPreset(b.dataset.min); });
   const sp = $("#settings-saved"); if (sp) sp.textContent = t.settingsSavedPill;
@@ -1462,18 +1437,19 @@ function syncVersionBadge(info = UPDATE_INFO) {
     btn.title = t.updChecking;
   } else if (avail) {
     lbl.textContent = t.verUpdateLabel(info.latest);
-    btn.title = t.updAvailTitle(info.current || "1.2.8", info.latest);
+    btn.title = t.updAvailTitle(info.current || "1.2.9", info.latest);
   } else {
-    lbl.textContent = "v1.2.8";
+    lbl.textContent = "v1.2.9";
     btn.title = t.verCheckTitle;
   }
+  btn.setAttribute("aria-label", btn.title);
 }
 
 function renderUpdateModal(info) {
   const t = T();
   const box = $("#update-content");
   if (!box) return;
-  const cur = info?.current || "1.2.8";
+  const cur = info?.current || "1.2.9";
   const stage = info?.stage || "idle";
 
   const checking = stage === "checking" || info?.checking;
@@ -1506,7 +1482,8 @@ function renderUpdateModal(info) {
   const errHtml = updateError ? `<div class="msg err">${SVG.alert}<div class="msg-body"><span>${esc(trDynamic(updateError))}</span></div></div>` : "";
   if (info?.available) {
     const canInstall = !!info.can_auto_install && !!info.asset_url;
-    const notesText = (info.notes || "").trim() || t.updNoNotes;
+    const notes = LANG === "en" ? info.notes_en || info.notes : info.notes;
+    const notesText = (notes || "").trim() || t.updNoNotes;
     box.innerHTML = `<div class="form-fields">
       <div class="upd-hero">
         <div class="upd-badge"><svg class="svg-ic" style="width:20px;height:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></div>
@@ -1587,13 +1564,13 @@ async function checkForUpdates() {
     startUpdatePolling();
     return;
   }
-  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.8" }), checking: true, stage: "checking", error: "" };
+  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.9" }), checking: true, stage: "checking", error: "" };
   syncVersionBadge(UPDATE_INFO);
   renderUpdateModal(UPDATE_INFO);
   try {
     UPDATE_INFO = await api("update/check", "POST");
   } catch (err) {
-    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.8" }), checking: false, stage: "error", error: err.message };
+    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.9" }), checking: false, stage: "error", error: err.message };
   }
   syncVersionBadge(UPDATE_INFO);
   if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
@@ -1945,7 +1922,7 @@ async function pull() {
         rendered = "";
       }
       if (state.update) {
-        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.8" }), ...state.update };
+        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.9" }), ...state.update };
         syncVersionBadge(UPDATE_INFO);
       }
       STATE = state;
