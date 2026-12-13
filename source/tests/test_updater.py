@@ -13,8 +13,8 @@ class UpdaterTests(unittest.TestCase):
         tag = "v99.0.0"
         asset = {"name": "QuotaBoard.exe", "size": 3000000, "digest": "sha256:" + "a"*64,
                  "browser_download_url": f"{updater.REPO_URL}/releases/download/{tag}/QuotaBoard.exe"}
-        with patch.object(u, "_fetch_latest_via_web", return_value={"tag_name": tag}) as web, \
-             patch.object(u, "_fetch_latest_via_api", return_value={"tag_name": tag, "assets": [asset]}) as api, \
+        with patch.object(u, "_latest_tag", return_value=tag) as web, \
+             patch.object(u, "_manifest", return_value={"tag_name": tag, "assets": [asset]}) as api, \
              patch.object(updater.time, "monotonic", return_value=100) as now:
             for _ in range(8):
                 self.assertEqual(u.check()["asset_name"], "QuotaBoard.exe")
@@ -23,17 +23,17 @@ class UpdaterTests(unittest.TestCase):
             self.assertTrue(u.check()["available"])
             self.assertEqual(api.call_count, 1)
             now.return_value = 190
-            web.return_value = api.return_value = {"tag_name": "v99.0.1"}
+            web.return_value = "v99.0.1"
+            api.return_value = {"tag_name": "v99.0.1"}
             self.assertEqual(u.check()["asset_name"], "")
             self.assertEqual(api.call_count, 2)
 
     def test_honors_rate_limit(self):
         u = updater.Updater()
         response = Mock(status_code=429, headers={"Retry-After": "300"})
-        with patch.object(u, "_fetch_latest_via_web", return_value={"tag_name": "v99.0.0"}), \
-             patch.object(updater.requests, "get", return_value=response) as get, \
+        with patch.object(u, "_latest_tag", side_effect=updater.requests.HTTPError(response=response)) as get, \
              patch.object(updater.time, "monotonic", return_value=100) as now:
-            self.assertIn("GitHub API", u.check()["error"])
+            self.assertIn("GitHub", u.check()["error"])
             now.return_value = 399
             self.assertEqual(u.check()["stage"], "error")
             self.assertEqual(get.call_count, 1)
@@ -85,44 +85,22 @@ class UpdaterTests(unittest.TestCase):
                 updater._extract_executable(bad_zip, stage2)
 
     def test_up_to_date_check_uses_web_without_hitting_api(self):
-        called_urls = []
+        response = Mock(is_redirect=True, headers={"Location": f"{updater.REPO_URL}/releases/tag/v{updater.VERSION}"})
+        with patch.object(updater.requests, "get") as get:
+            get.return_value.__enter__.return_value = response
+            state = updater.Updater().check()
+        self.assertFalse(state["available"])
+        self.assertEqual(state["error"], "")
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(get.call_args.args[0], updater.WEB_LATEST)
 
-        class FakeResp:
-            def __init__(self, status_code, url, text):
-                self.status_code = status_code
-                self.url = url
-                self.text = text
-
-            def raise_for_status(self):
-                if self.status_code >= 400:
-                    raise RuntimeError(f"HTTP {self.status_code}")
-
-        def fake_get(url, **kwargs):
-            called_urls.append(url)
-            if "api.github.com" in url:
-                raise AssertionError("Should not call api.github.com when web succeeds")
-            if url.endswith("/releases/latest"):
-                return FakeResp(
-                    200,
-                    f"https://github.com/Panbot0/QuotaBoard/releases/tag/v{updater.VERSION}",
-                    '<div class="markdown-body"><p>New release</p></div>',
-                )
-            return FakeResp(404, url, "")
-
-        orig_get = updater.requests.get
-        updater.requests.get = fake_get
-        try:
-            u = updater.Updater()
-            st = u.check()
-        finally:
-            updater.requests.get = orig_get
-
-        self.assertFalse(st["available"])
-        self.assertEqual(st["latest"], updater.VERSION)
-        self.assertEqual(st["error"], "")
-        self.assertEqual(st["asset_name"], "")
-        self.assertEqual(called_urls, [updater.WEB_LATEST])
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_bad_manifest_never_offers_download(self):
+        u = updater.Updater()
+        with patch.object(u, "_latest_tag", return_value="v99.0.0"), patch.object(updater, "_asset_response") as fetch:
+            fetch.return_value.__enter__.return_value.raw.read.return_value = (
+                b'{"tag_name":"v99.0.0","manifest_signature":"00","assets":[]}')
+            result = u.check()
+        self.assertFalse(result["available"])
+        self.assertEqual(result["asset_url"], "")
+        self.assertIn("签名", result["error"])
+        self.assertEqual(fetch.call_args.args[0], updater.REPO_URL + "/releases/download/v99.0.0/QuotaBoard.json")

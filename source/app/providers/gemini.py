@@ -5,16 +5,20 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import subprocess
+import tempfile
 import time
+from contextlib import contextmanager
 
-from ..accounts import profile_env, spawn_login
+from ..accounts import profile_env, secure_profile, spawn_login
 from .base import ProviderResult, metric, need_config, win
 
 ID = "gemini"
 NAME = "Gemini"
 CACHE_SECONDS = 60
 _WINDOWS = {"5h": "5 小时", "weekly": "本周"}
+_TOKEN_FILE = "antigravity-oauth-token"
 
 
 def _find_cli() -> pathlib.Path | None:
@@ -27,7 +31,19 @@ def _find_cli() -> pathlib.Path | None:
     for directory in directories:
         if directory.is_absolute() and (directory / name).is_file():
             return directory / name
-    return None
+
+    appdata = os.environ.get("APPDATA")
+    if not appdata or not pathlib.Path(appdata).is_absolute():
+        return None
+    root = pathlib.Path(appdata) / "OpenBot/provider-runtimes/antigravity"
+    candidates = []
+    for cli in root.glob("win32-*/[0-9]*/bin/antigravity.exe"):
+        version = cli.parent.parent.name
+        if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) and cli.is_file():
+            parts = tuple(map(int, version.split(".")))
+            if parts >= (1, 5, 22) and cli.resolve() == cli:
+                candidates.append((parts, cli))
+    return max(candidates)[1] if candidates else None
 
 
 def start_login(profile: pathlib.Path | None):
@@ -39,12 +55,33 @@ def start_login(profile: pathlib.Path | None):
     return spawn_login([str(cli), "--log-file", os.devnull, "login"], profile, env)
 
 
-def _query(cli: pathlib.Path, profile: pathlib.Path | None = None) -> subprocess.CompletedProcess:
-    env = profile_env(None)
-    # 后台刷新不打开浏览器。登录由用户在终端中的官方 CLI 完成。
+@contextmanager
+def _query_home(cli: pathlib.Path, profile: pathlib.Path | None):
     if profile is not None:
-        profile.mkdir(parents=True, exist_ok=True)
-        env = profile_env(profile)
+        secure_profile(profile)
+        yield profile
+        return
+    state = pathlib.Path.home() / ".gemini"
+    token = state / "antigravity-acp" / _TOKEN_FILE
+    if (cli.name != "antigravity.exe" or (state / "antigravity-cli" / _TOKEN_FILE).is_file()
+            or not token.is_file() or token.is_symlink()):
+        yield None
+        return
+    # Only the legacy local card may share OpenBot's login. Never copy it into an account.
+    with tempfile.TemporaryDirectory(dir=state, prefix="quotaboard-agy-") as name:
+        home = pathlib.Path(name)
+        secure_profile(home)
+        link = home / ".gemini/antigravity-cli" / _TOKEN_FILE
+        link.parent.mkdir(parents=True)
+        try:
+            link.symlink_to(token)
+        except OSError:
+            os.link(token, link)
+        yield home
+
+
+def _query(cli: pathlib.Path, profile: pathlib.Path | None = None) -> subprocess.CompletedProcess:
+    env = profile_env(profile)
     env.update(AGY_CLI_DISABLE_AUTO_UPDATE="true", SSH_CONNECTION="127.0.0.1 0 127.0.0.1 0")
     return subprocess.run(
         [str(cli), "--log-file", os.devnull, "usage", "--json"],
@@ -88,8 +125,8 @@ def _buckets(output: str) -> dict[str, dict]:
     return families
 
 
-def _username(home: pathlib.Path, token_file: pathlib.Path | None = None) -> str:
-    path = token_file or home / ".gemini/antigravity-cli/antigravity-oauth-token"
+def _username(home: pathlib.Path) -> str:
+    path = home / ".gemini/antigravity-cli" / _TOKEN_FILE
     try:
         profile = json.loads(path.read_text(encoding="utf-8"))
         value = profile.get("id_token_email")
@@ -101,14 +138,14 @@ def _username(home: pathlib.Path, token_file: pathlib.Path | None = None) -> str
 def fetch(cfg: dict) -> ProviderResult:
     cli = _find_cli()
     if cli is None:
-        return need_config(ID, NAME, "请安装并登录 Antigravity CLI 1.5.22 或更新版本")
+        return need_config(ID, NAME, "未找到 Antigravity CLI，请安装 1.5.22 或更新版本")
 
-    profile = cfg.get("profile")
-    result = ProviderResult(id=ID, name=NAME, plan="Antigravity",
-                            account=_username(profile or pathlib.Path.home()))
+    result = ProviderResult(id=ID, name=NAME, plan="Antigravity")
 
     try:
-        completed = _query(cli, profile) if profile is not None else _query(cli)
+        with _query_home(cli, cfg.get("profile")) as profile:
+            result.account = _username(profile or pathlib.Path.home())
+            completed = _query(cli, profile)
     except subprocess.TimeoutExpired:
         result.error = "Antigravity CLI 查询超时"
         return result

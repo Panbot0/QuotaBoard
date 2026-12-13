@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import pathlib
 import re
@@ -23,7 +24,6 @@ from .version import VERSION
 
 REPO = "Panbot0/QuotaBoard"
 REPO_URL = f"https://github.com/{REPO}"
-API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 WEB_LATEST = f"https://github.com/{REPO}/releases/latest"
 
 ON_BEFORE_UPDATE_EXIT = [None]
@@ -49,6 +49,11 @@ def verify_signature(name, digest, signature):
 MAX_ASSET_BYTES = 256 * 1024 * 1024
 
 
+def manifest_digest(data: dict) -> str:
+    payload = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def _verified_asset(tag: str, assets: list[dict]) -> dict | None:
     if not re.fullmatch(r"v?\d+\.\d+\.\d+", tag):
         return None
@@ -65,10 +70,10 @@ def _verified_asset(tag: str, assets: list[dict]) -> dict | None:
 
 
 @contextmanager
-def _asset_response(url: str):
+def _asset_response(url: str, timeout: float = 30):
     for _ in range(5):
         with requests.get(url, headers={"User-Agent": f"QuotaBoard/{VERSION}"},
-                          stream=True, timeout=30, allow_redirects=False) as response:
+                          stream=True, timeout=timeout, allow_redirects=False) as response:
             if not response.is_redirect:
                 response.raise_for_status()
                 yield response
@@ -225,52 +230,38 @@ class Updater:
             state["install_error"] = ""
         return state
 
-    def _fetch_latest_via_web(self, timeout: float) -> dict | None:
-        """只读取 Release 页面跳转后的版本号，较新版本的详情由 API 提供。"""
-        headers = {
-            "User-Agent": f"Mozilla/5.0 QuotaBoard/{VERSION}",
-            "Accept": "text/html,application/xhtml+xml",
-        }
-        resp = requests.get(WEB_LATEST, headers=headers, timeout=timeout, allow_redirects=True)
-        if resp.status_code == 404:
-            return {"no_release": True}
-        resp.raise_for_status()
-        final_url = resp.url or ""
-        m = re.search(r"/releases/tag/([^/?#]+)", final_url)
-        if not m:
-            if final_url.rstrip("/").endswith("/releases"):
-                return {"no_release": True}
-            return None
-        raw_tag = m.group(1)
-        tag = urllib.parse.unquote(raw_tag).strip()
-        return {"tag_name": tag}
+    def _latest_tag(self, timeout: float) -> str:
+        # GitHub redirects /latest to /tag/vX.Y.Z. No page body or REST call needed.
+        with requests.get(WEB_LATEST, headers={"User-Agent": f"QuotaBoard/{VERSION}"},
+                          timeout=timeout, allow_redirects=False, stream=True) as response:
+            response.raise_for_status()
+            url = urllib.parse.urljoin(WEB_LATEST, response.headers.get("Location", ""))
+            prefix = f"{REPO_URL}/releases/tag/"
+            tag = url.removeprefix(prefix)
+            if not response.is_redirect or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+                raise RuntimeError("无法识别 GitHub 最新发行版本")
+            return tag
 
-    def _fetch_latest_via_api(self, timeout: float) -> dict:
-        resp = requests.get(
-            API_LATEST,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": f"QuotaBoard/{VERSION}",
-            },
-            timeout=timeout,
-            allow_redirects=False,
-        )
-        if 300 <= resp.status_code < 400:
-            raise RuntimeError("GitHub 发布元数据地址发生重定向")
-        if resp.status_code == 404:
-            return {"no_release": True}
-        if resp.status_code in (403, 429):
-            headers = resp.headers
-            retry = headers.get("Retry-After", "")
-            reset = headers.get("X-RateLimit-Reset", "")
-            delay = int(retry) if retry.isdecimal() else 60
-            if headers.get("X-RateLimit-Remaining") == "0" and reset.isdecimal():
-                delay = max(delay, int(reset) - time.time() + 1)
-            with self._lock:
-                self._check_after = time.monotonic() + min(7200, max(60, delay))
-            raise RuntimeError("GitHub API 请求频率受限，请稍后再试")
-        resp.raise_for_status()
-        return resp.json() or {}
+    def _manifest(self, tag: str, timeout: float) -> dict:
+        url = f"{REPO_URL}/releases/download/{tag}/QuotaBoard.json"
+        with _asset_response(url, timeout) as response:
+            raw = response.raw.read(65537)
+        try:
+            if len(raw) > 65536:
+                raise ValueError()
+            data = json.loads(raw)
+            signature = bytes.fromhex(data.pop("manifest_signature"))
+            if data["tag_name"] != tag:
+                raise ValueError()
+            verify_signature(f"{tag}/QuotaBoard.json", manifest_digest(data), signature)
+            asset = _verified_asset(tag, data["assets"])
+            if not asset or asset["name"] != "QuotaBoard.exe":
+                raise ValueError()
+            verify_signature(signature_name(asset["name"], tag[1:]), asset["digest"],
+                             bytes.fromhex(data["signature"]))
+            return data
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise RuntimeError("更新清单无效，已停止更新") from exc
 
     def check(self, *, timeout: float = 12.0) -> dict:
         with self._lock:
@@ -284,47 +275,16 @@ class Updater:
             self._state["error"] = ""
 
         try:
-            data = None
-            web_err: Exception | None = None
-            try:
-                data = self._fetch_latest_via_web(timeout)
-            except Exception as exc:
-                web_err = exc
-            web_tag = str((data or {}).get("tag_name", ""))
-            # Reuse the verified asset metadata only while the release tag still matches.
+            tag = self._latest_tag(timeout)
+            clean_ver = tag[1:]
+            avail = is_newer(tag, VERSION)
             with self._lock:
-                if (web_tag.removeprefix("v") == self._state["latest"]
-                        and self._state["asset_url"] and time.monotonic() < self._release_until):
+                if (avail and clean_ver == self._state["latest"] and self._state["asset_url"]
+                        and time.monotonic() < self._release_until):
                     self._state.update(checking=False, stage="idle", checked_at=time.time())
                     return dict(self._state)
-            if data is None or data.get("no_release") or is_newer(web_tag, VERSION):
-                try:
-                    data = self._fetch_latest_via_api(timeout)
-                except Exception as exc:
-                    if web_err is not None and not isinstance(exc, RuntimeError):
-                        raise web_err
-                    raise
-
-            if data.get("no_release"):
-                with self._lock:
-                    self._state.update(
-                        checking=False,
-                        stage="idle",
-                        available=False,
-                        latest=VERSION,
-                        asset_name="",
-                        asset_url="",
-                        asset_size=0,
-                        asset_digest="",
-                        checked_at=time.time(),
-                        error="",
-                    )
-                    return dict(self._state)
-
-            tag = str(data.get("tag_name") or "").strip()
-            clean_ver = tag[1:] if tag.startswith(("v", "V")) else tag
-            asset = _verified_asset(tag, data.get("assets") or [])
-            avail = is_newer(clean_ver, VERSION)
+            data = self._manifest(tag, timeout) if avail else {}
+            asset = _verified_asset(tag, data.get("assets", []))
             with self._lock:
                 self._release_until = time.monotonic() + 600 if asset else 0.0
                 self._state.update(
@@ -343,6 +303,12 @@ class Updater:
                 return dict(self._state)
         except Exception as exc:
             msg = str(exc) if isinstance(exc, RuntimeError) else "检查更新失败，请检查网络连接"
+            if isinstance(exc, requests.HTTPError) and exc.response is not None and exc.response.status_code in (403, 429):
+                headers = exc.response.headers
+                retry = headers.get("Retry-After", "")
+                delay = int(retry) if retry.isdecimal() else 60
+                self._check_after = time.monotonic() + min(7200, max(60, delay))
+                msg = "GitHub 请求频率受限，请稍后再试"
             with self._lock:
                 self._state.update(
                     checking=False,

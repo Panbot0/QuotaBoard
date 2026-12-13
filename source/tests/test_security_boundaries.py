@@ -31,7 +31,7 @@ class SecurityBoundaryTests(unittest.TestCase):
     def test_check_excludes_other_update_operations(self):
         u = updater.Updater()
         u._state.update(available=True, can_auto_install=True, stage="checking")
-        with patch.object(u, "_fetch_latest_via_api", side_effect=AssertionError("duplicate check")):
+        with patch.object(u, "_manifest", side_effect=AssertionError("duplicate check")):
             self.assertEqual(u.check()["stage"], "checking")
         with self.assertRaisesRegex(RuntimeError, "检查"):
             u.start_install()
@@ -42,20 +42,20 @@ class SecurityBoundaryTests(unittest.TestCase):
         data = {"tag_name": tag, "assets": [{"name": name,
                 "browser_download_url": f"https://github.com/{updater.REPO}/releases/download/{tag}/{name}"}]}
         u = updater.Updater()
-        with patch.object(u, "_fetch_latest_via_api", return_value=data), patch.object(
-                u, "_fetch_latest_via_web", return_value=data):
+        with patch.object(u, "_manifest", return_value=data), patch.object(
+                u, "_latest_tag", return_value=tag):
             state = u.check()
         self.assertTrue(state["available"])
         self.assertEqual(state["asset_url"], "")
 
-    def test_new_web_release_uses_api_asset_digest(self):
+    def test_new_release_uses_manifest_asset_digest(self):
         tag = "v99.0.0"
         name = "QuotaBoard-release-99.0.0_windows_x64.zip"
         url = f"https://github.com/{updater.REPO}/releases/download/{tag}/{name}"
         asset = {"name": name, "browser_download_url": url, "size": 1, "digest": "sha256:" + "a"*64}
         u = updater.Updater()
-        with patch.object(u, "_fetch_latest_via_web", return_value={"tag_name": tag, "assets": []}), \
-                patch.object(u, "_fetch_latest_via_api", return_value={"tag_name": tag, "assets": [
+        with patch.object(u, "_latest_tag", return_value=tag), \
+                patch.object(u, "_manifest", return_value={"tag_name": tag, "assets": [
                     dict(asset, browser_download_url=url.replace(updater.REPO, "other/project")), asset]}):
             state = u.check()
         self.assertEqual(state["asset_url"], url)

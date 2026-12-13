@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.2.8
+
+- 修复升级后找不到 OpenBot 管理的 Antigravity CLI 的问题。优先使用独立安装的 CLI，本机卡片和独立登录的 Gemini 卡片分别读取各自的额度。
+- 更新检查改用 GitHub Releases 的版本跳转和签名清单，不再调用 GitHub REST API。下载和安装前校验版本、来源、大小、SHA-256 和 Ed25519 签名。
+- 旧版若已被限流，可退出托盘后手动替换一次 QuotaBoard.exe，保留 data 文件夹。
+
 ## 1.2.7
 
 - 修复 Windows 更新助手提前退出、下载完成后无法安装的问题。

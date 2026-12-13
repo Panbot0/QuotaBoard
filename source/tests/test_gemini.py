@@ -27,7 +27,8 @@ class GeminiTests(unittest.TestCase):
         install.mkdir(parents=True)
         self.cli = install / ("agy.exe" if os.name == "nt" else "agy")
         self.cli.touch()
-        self.enterContext(patch.dict(os.environ, {"LOCALAPPDATA": self.temp.name}))
+        self.enterContext(patch.dict(os.environ, {"LOCALAPPDATA": self.temp.name, "APPDATA": self.temp.name}))
+        self.enterContext(patch.object(Path, "home", return_value=root))
         self.enterContext(patch("os.get_exec_path", return_value=[]))
 
     def mock_cli(self, stdout="", stderr="", returncode=0):
@@ -74,6 +75,26 @@ class GeminiTests(unittest.TestCase):
         result = gemini.fetch({})
         self.assertFalse(result.configured)
         self.assertIn("1.5.22", result.note)
+
+    def test_managed_runtime_keeps_local_and_separate_accounts_distinct(self):
+        root = Path(self.temp.name)
+        token = root / ".gemini/antigravity-acp/antigravity-oauth-token"
+        token.parent.mkdir(parents=True)
+        token.write_text('{"id_token_email":"local@example.test"}')
+        for version in ("1.5.9", "1.5.29", "1.5.30"):
+            path = root / "OpenBot/provider-runtimes/antigravity/win32-x64" / version / "bin/antigravity.exe"
+            path.parent.mkdir(parents=True)
+            path.touch()
+        self.assertEqual(gemini._find_cli(), self.cli)
+        self.cli.unlink()
+        self.assertEqual(gemini._find_cli(), path)
+        with gemini._query_home(path, None) as home:
+            self.assertEqual(gemini._username(home), "local@example.test")
+        self.assertFalse(home.exists())
+        self.assertTrue(token.exists())
+        with gemini._query_home(path, root / "other") as home:
+            self.assertEqual(home, root / "other")
+            self.assertEqual(gemini._username(home), "")
 
     def test_invalid_or_unrelated_quota_does_not_show_gemini_as_full(self):
         self.mock_cli(usage_output({"buckets": [

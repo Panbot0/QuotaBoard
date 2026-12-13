@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>额度看板 1.2.7</title>
+<title>额度看板 1.2.8</title>
 <script>
 const QB_SESSION = (() => {
   const token = new URLSearchParams(location.hash.slice(1)).get("session");
@@ -985,7 +985,7 @@ window.__prefetchedState = fetch("/api/state", {
         <button type="button" class="ver" id="ver-btn" title="点击检查更新" aria-label="检查更新">
           <span class="ver-dot" aria-hidden="true"></span>
           <span class="ver-spin" aria-hidden="true"></span>
-          <span id="ver-label">v1.2.7</span>
+          <span id="ver-label">v1.2.8</span>
         </button>
         <button type="button" class="ver-gh" id="github-btn" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -1328,7 +1328,9 @@ const DYN_EN_EXACT = {
   "当前窗口已用满，等重置或换模型": "Current window exhausted. Wait for reset or switch models.",
   "请在「编辑配置」中用 Google 账号登录": "Sign in with your Google account in Edit.",
   "请先安装 Antigravity CLI 1.5.22 或更新版本": "Install Antigravity CLI 1.5.22 or newer first.",
-  "请安装并登录 Antigravity CLI 1.5.22 或更新版本": "Install and sign in via Antigravity CLI 1.5.22 or newer.",
+  "未找到 Antigravity CLI，请安装 1.5.22 或更新版本": "Antigravity CLI not found. Install version 1.5.22 or newer.",
+  "更新清单无效，已停止更新": "Invalid update manifest. Update stopped.",
+  "无法识别 GitHub 最新发行版本": "Could not identify the latest GitHub release.",
   "请将 Antigravity CLI 更新到 1.5.22 或更新版本": "Update Antigravity CLI to 1.5.22 or newer.",
   "Antigravity CLI 查询超时": "Antigravity CLI request timed out.",
   "Antigravity CLI 没有返回 Gemini 额度": "Antigravity CLI returned no Gemini quota.",
@@ -1346,7 +1348,7 @@ const DYN_EN_EXACT = {
   "Agent Plan 额度暂未查到": "Agent Plan quota unavailable.",
   "Coding Plan 额度暂未查到": "Coding Plan quota unavailable.",
   "接口通了但没有返回套餐、余额或账单数据": "Connected, but no plan, balance, or billing data was returned.",
-  "GitHub API 请求频率受限，请稍后再试": "GitHub API rate limit reached. Please try again later.",
+  "GitHub 请求频率受限，请稍后再试": "GitHub rate limit reached. Please try again later.",
   "检查更新失败，请检查网络连接": "Update check failed. Please check your network connection.",
   "当前已是最新版本": "You are already on the latest version.",
   "该版本未提供可自动下载的 Windows 安装包": "No downloadable Windows package was found in this release.",
@@ -1382,7 +1384,7 @@ function trDynamic(val) {
 function applyStaticI18n() {
   const t = T();
   document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
-  document.title = `${t.appName} 1.2.7`;
+  document.title = `${t.appName} 1.2.8`;
   const bt = $("#brand-title"); if (bt) bt.textContent = t.appName;
   const wc = $(".win-controls"); if (wc) wc.setAttribute("aria-label", t.winControls);
   const wmin = $("#win-min"); if (wmin) { wmin.title = t.winMin; wmin.setAttribute("aria-label", t.winMin); }
@@ -1460,9 +1462,9 @@ function syncVersionBadge(info = UPDATE_INFO) {
     btn.title = t.updChecking;
   } else if (avail) {
     lbl.textContent = t.verUpdateLabel(info.latest);
-    btn.title = t.updAvailTitle(info.current || "1.2.7", info.latest);
+    btn.title = t.updAvailTitle(info.current || "1.2.8", info.latest);
   } else {
-    lbl.textContent = "v1.2.7";
+    lbl.textContent = "v1.2.8";
     btn.title = t.verCheckTitle;
   }
 }
@@ -1471,7 +1473,7 @@ function renderUpdateModal(info) {
   const t = T();
   const box = $("#update-content");
   if (!box) return;
-  const cur = info?.current || "1.2.7";
+  const cur = info?.current || "1.2.8";
   const stage = info?.stage || "idle";
 
   const checking = stage === "checking" || info?.checking;
@@ -1585,13 +1587,13 @@ async function checkForUpdates() {
     startUpdatePolling();
     return;
   }
-  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.7" }), checking: true, stage: "checking", error: "" };
+  UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.8" }), checking: true, stage: "checking", error: "" };
   syncVersionBadge(UPDATE_INFO);
   renderUpdateModal(UPDATE_INFO);
   try {
     UPDATE_INFO = await api("update/check", "POST");
   } catch (err) {
-    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.7" }), checking: false, stage: "error", error: err.message };
+    UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.8" }), checking: false, stage: "error", error: err.message };
   }
   syncVersionBadge(UPDATE_INFO);
   if (updateDialog.open) renderUpdateModal(UPDATE_INFO);
@@ -1943,7 +1945,7 @@ async function pull() {
         rendered = "";
       }
       if (state.update) {
-        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.7" }), ...state.update };
+        UPDATE_INFO = { ...(UPDATE_INFO || { current: "1.2.8" }), ...state.update };
         syncVersionBadge(UPDATE_INFO);
       }
       STATE = state;
