@@ -96,6 +96,37 @@ class GeminiTests(unittest.TestCase):
             self.assertEqual(home, root / "other")
             self.assertEqual(gemini._username(home), "")
 
+    def test_managed_runtime_allows_noncanonical_appdata_but_rejects_escaped_binary(self):
+        self.cli.unlink()
+        root = Path(self.temp.name)
+        long_dir = root / "runneradmin-long-profile-dir"
+        path = long_dir / "OpenBot/provider-runtimes/antigravity/win32-x64/1.5.30/bin/antigravity.exe"
+        path.parent.mkdir(parents=True)
+        path.touch()
+
+        aliased = long_dir / "nested" / ".."
+        aliased.parent.mkdir()
+        with patch.dict(os.environ, {"APPDATA": str(aliased)}):
+            found = gemini._find_cli()
+            self.assertIsNotNone(found)
+            self.assertEqual(found.resolve(), path.resolve())
+
+        if os.name == "nt":
+            import ctypes
+            buf = ctypes.create_unicode_buffer(512)
+            if ctypes.windll.kernel32.GetShortPathNameW(str(long_dir), buf, len(buf)):
+                with patch.dict(os.environ, {"APPDATA": buf.value}):
+                    found = gemini._find_cli()
+                    self.assertIsNotNone(found)
+                    self.assertEqual(found.resolve(), path.resolve())
+
+        escaped = root / "outside/antigravity.exe"
+        real_resolve = Path.resolve
+        def fake_resolve(p, *args, **kwargs):
+            return escaped if p.name == "antigravity.exe" else real_resolve(p, *args, **kwargs)
+        with patch.dict(os.environ, {"APPDATA": str(long_dir)}), patch.object(Path, "resolve", fake_resolve):
+            self.assertIsNone(gemini._find_cli())
+
     def test_invalid_or_unrelated_quota_does_not_show_gemini_as_full(self):
         self.mock_cli(usage_output({"buckets": [
             {"id": "3p-5h", "window": "5h", "remaining_fraction": 0.3},

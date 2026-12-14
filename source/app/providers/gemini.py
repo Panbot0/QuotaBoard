@@ -33,15 +33,19 @@ def _find_cli() -> pathlib.Path | None:
             return directory / name
 
     appdata = os.environ.get("APPDATA")
-    if not appdata or not pathlib.Path(appdata).is_absolute():
+    if not appdata:
         return None
-    root = pathlib.Path(appdata) / "OpenBot/provider-runtimes/antigravity"
+    appdata_path = pathlib.Path(appdata)
+    if not appdata_path.is_absolute():
+        return None
+    root = appdata_path / "OpenBot/provider-runtimes/antigravity"
+    resolved_root = appdata_path.resolve() / "OpenBot/provider-runtimes/antigravity"
     candidates = []
     for cli in root.glob("win32-*/[0-9]*/bin/antigravity.exe"):
         version = cli.parent.parent.name
         if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) and cli.is_file():
             parts = tuple(map(int, version.split(".")))
-            if parts >= (1, 5, 22) and cli.resolve() == cli:
+            if parts >= (1, 5, 22) and cli.resolve() == resolved_root / cli.relative_to(root):
                 candidates.append((parts, cli))
     return max(candidates)[1] if candidates else None
 

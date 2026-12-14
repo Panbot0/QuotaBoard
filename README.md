@@ -1,6 +1,6 @@
 # QuotaBoard
 
-**v1.2.9 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
+**v1.2.10 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
 [**直接下载 QuotaBoard.exe（Windows x64）**](https://github.com/Panbot0/QuotaBoard/releases/latest/download/QuotaBoard.exe) · [全部发行记录](https://github.com/Panbot0/QuotaBoard/releases)
 
@@ -16,7 +16,13 @@
 
 图中的账号、额度与余额均为示例数据。
 
-## v1.2.9 更新内容
+## v1.2.10 更新内容
+
+- 修复 Windows 8.3 短路径（如带 ~1 的用户名目录）或非规范 APPDATA 路径下无法检测到 OpenBot 管理的 Antigravity CLI 的问题。
+- 保留托管运行时目录内的符号链接边界校验，仅放行 APPDATA 上级路径规范化差异，同时拒绝指向外部目录的可执行文件。
+- 补充短路径与越界可执行文件的单元测试，修复 GitHub Actions Windows 自动构建失败。
+
+## v1.2.9
 
 - 补齐英文界面的阿里百炼登录指引、套餐周期、免费额度及部分查询失败提示。
 - 主面板和轮盘共用提示词典，修正桌面额度通知、趋势标签、登录续期及更新错误中的中文残留。
@@ -112,11 +118,15 @@ python source/scripts/pack_portable.py
 
 # English
 
-**v1.2.9 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+**v1.2.10 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
 
 [Preview the dashboard and all three widget themes](#界面预览) with sample accounts and quotas.
 
-## What's new in v1.2.9
+## What's new in v1.2.10
+
+Fixed detection of OpenBot-managed Antigravity CLI installations when Windows APPDATA contains an 8.3 short path or non-canonical parent path, while keeping symlink boundary checks inside the runtime directory and restoring Windows CI builds.
+
+## v1.2.9
 
 English mode now covers Bailian sign-in instructions, quota periods, free-tier details, desktop alerts, chart labels and update errors. Custom account names and messages from external services stay in their original language.
 
