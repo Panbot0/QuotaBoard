@@ -1,12 +1,32 @@
+import argparse
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from app.main import _wait_for_layout, _wait_for_paint
+from app.main import _mark_update_ready, _wait_for_layout, _wait_for_paint
 
 
 class DesktopWindowTests(unittest.TestCase):
+    def test_tray_reopen_does_not_repeat_update_acknowledgement(self):
+        with TemporaryDirectory() as tmp, patch("sys.executable", str(Path(tmp) / "QuotaBoard.exe")):
+            marker = Path(tmp) / ".quotaboard-update-test" / "ready"
+            args = argparse.Namespace(update_ready=marker)
+            marker.parent.mkdir()
+            _mark_update_ready(args)
+            self.assertTrue(marker.is_file())
+            marker.unlink()
+            _mark_update_ready(args)
+            self.assertFalse(marker.exists())
+
+    def test_missing_update_stage_does_not_fail_window_open(self):
+        with TemporaryDirectory() as tmp, patch("sys.executable", str(Path(tmp) / "QuotaBoard.exe")):
+            marker = Path(tmp) / ".quotaboard-update-gone" / "ready"
+            _mark_update_ready(argparse.Namespace(update_ready=marker))
+            self.assertFalse(marker.parent.exists())
+
     @unittest.skipUnless(os.name == "nt", "Requires a Win32 window")
     def test_native_frame_survives_style_reset_without_title_bar(self):
         import ctypes

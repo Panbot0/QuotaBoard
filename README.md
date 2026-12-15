@@ -1,6 +1,6 @@
 # QuotaBoard
 
-**v1.2.10 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
+**v1.2.11 · Windows x64**。在一个窗口查看 Codex、Grok、Gemini、DeepSeek、火山引擎和阿里百炼的订阅额度或余额。关闭窗口后，程序继续在系统托盘运行。
 
 [**直接下载 QuotaBoard.exe（Windows x64）**](https://github.com/Panbot0/QuotaBoard/releases/latest/download/QuotaBoard.exe) · [全部发行记录](https://github.com/Panbot0/QuotaBoard/releases)
 
@@ -15,6 +15,10 @@
 ![三种桌面轮盘和浮窗对比，经典使用纯色双环，云瓷使用浅色圆盘，夜航仪表使用分段刻度](docs/images/widgets.png)
 
 图中的账号、额度与余额均为示例数据。
+
+## v1.2.11 更新内容
+
+- 修复自动更新后从系统托盘重新打开主面板时，窗口已正常显示却弹出“主面板加载失败”的问题。
 
 ## v1.2.10 更新内容
 
@@ -118,9 +122,13 @@ python source/scripts/pack_portable.py
 
 # English
 
-**v1.2.10 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
+**v1.2.11 · Windows x64.** QuotaBoard shows subscription quotas and balances for Codex, Grok, Gemini, DeepSeek, Volcengine, and Alibaba Bailian. Closing the window keeps the app in the system tray.
 
 [Preview the dashboard and all three widget themes](#界面预览) with sample accounts and quotas.
+
+## What's new in v1.2.11
+
+- Fixed a false “Dashboard failed to load” alert when reopening the dashboard from the system tray after an automatic update.
 
 ## What's new in v1.2.10
 

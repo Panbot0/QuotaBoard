@@ -377,6 +377,20 @@ def _ensure_streams() -> None:
         sys.stderr = f
 
 
+def _mark_update_ready(args: argparse.Namespace) -> None:
+    # The installer deletes the staging directory after the first acknowledgement.
+    marker, args.update_ready = args.update_ready, None
+    if not marker or marker.name != "ready" or not marker.parent.name.startswith(".quotaboard-update-"):
+        return
+    try:
+        root = pathlib.Path(sys.executable).resolve().parent
+        if marker.parent.resolve().parent == root:
+            marker.touch(exist_ok=True)
+    except OSError:
+        # The installer handles missing acknowledgements via its rollback timeout.
+        pass
+
+
 def main() -> None:
     _init_dpi_awareness()
     ap = argparse.ArgumentParser()
@@ -447,13 +461,6 @@ def main() -> None:
     except OSError:
         pass
 
-    def mark_update_ready() -> None:
-        marker = args.update_ready
-        if marker and marker.name == "ready" and marker.parent.name.startswith(".quotaboard-update-"):
-            root = pathlib.Path(sys.executable).resolve().parent
-            if marker.parent.resolve().parent == root:
-                marker.touch(exist_ok=True)
-
     def _auto_check_update():
         try:
             time.sleep(2.2)
@@ -493,7 +500,7 @@ def main() -> None:
         open_requested = threading.Event()
         _window_actions["show"] = open_requested.set
         start_desktop_services()
-        mark_update_ready()
+        _mark_update_ready(args)
         open_requested.wait()
         startup_settings = config.load()
 
@@ -633,7 +640,7 @@ def main() -> None:
             if not closed.is_set():
                 _fade_window(win_obj, 0.0, 1.0, 0.16)
             start_desktop_services()
-            mark_update_ready()
+            _mark_update_ready(args)
 
         def _hide_window_fade() -> None:
             closed.set()
